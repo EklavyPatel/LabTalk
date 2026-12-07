@@ -1,0 +1,5 @@
+Tesseract.js v6.0.1, Tesseract.js-core v6.0.0 and the English integer LSTM model are distributed under Apache License 2.0.
+Browser engine and worker: https://github.com/naptha/tesseract.js
+WebAssembly core: https://github.com/naptha/tesseract.js-core
+English model: @tesseract.js-data/eng@1.0.0, 4.0.0_best_int/eng.traineddata.gz (recompressed in gzip format).
+https://github.com/naptha/tessdata

@@ -1,0 +1,319 @@
+{
+  "name": "LabTalk private visits",
+  "nodes": [
+    {
+      "name": "Telegram",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "id": "30b37f48-b00d-4c21-bce2-e4953bd40d7f",
+      "position": [
+        0,
+        100
+      ],
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "webhookId": "83e2bbb5-25ec-453e-98d2-ce8a92d78fa8"
+    },
+    {
+      "name": "Event",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "id": "6f621a52-66ba-48fc-acb8-911e6b3540e6",
+      "position": [
+        220,
+        100
+      ],
+      "parameters": {
+        "jsCode": "const u=$input.first().json;\nconst q=u.callback_query, m=q?q.message:u.message;\nif(!m || m.chat?.type!=='private' || (!q && !m.text))return [];\nreturn [{json:{updateId:String(u.update_id),chatId:String(m.chat.id),userId:String((q||m).from.id),chatType:m.chat.type,kind:q?'callback':'message',text:q?'':m.text,callbackData:q?q.data:''}}];"
+      }
+    },
+    {
+      "name": "Visit service",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "2ddd3a1d-51c2-473f-8e90-8f221a770a18",
+      "position": [
+        440,
+        100
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://report-saathi:4173/api/integrations/telegram/event",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ $json }}",
+        "options": {}
+      }
+    },
+    {
+      "name": "Reply?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "87323525-70ca-48c3-afef-1ca3cbbbc0d0",
+      "position": [
+        650,
+        100
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "384fdc36-6c94-4a6b-a70c-c6e29e85d604",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "reply",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Send preview or prompt",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "id": "16e6f03c-7b17-4f17-ada8-3a1c8f4b5024",
+      "position": [
+        890,
+        0
+      ],
+      "parameters": {
+        "operation": "sendMessage",
+        "chatId": "={{ $('Event').first().json.chatId }}",
+        "text": "={{ $json.text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;') }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": "={{ {rows:$json.buttons.map(r=>({row:{buttons:r.map(b=>({text:b.text,additionalFields:{callback_data:b.data}}))}}))} }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "parse_mode": "HTML",
+          "disable_web_page_preview": true
+        }
+      }
+    },
+    {
+      "name": "PDF?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "id": "1265279a-b377-41fa-9a29-eb8292c4993c",
+      "position": [
+        890,
+        200
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4bd6c3f3-ba19-4ed6-b625-f3192eb6dd39",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "pdf",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Fetch private PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "id": "85a7afbb-849b-4d46-9548-246cdc5e9efe",
+      "position": [
+        1110,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://report-saathi:4173/api/integrations/telegram/pdf",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ {pdfId:$json.pdfId,chatId:$('Event').first().json.chatId,userId:$('Event').first().json.userId} }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1500
+    },
+    {
+      "name": "Deliver document",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "id": "c6ab59ae-96bd-40bb-85af-ce519a54eb0a",
+      "position": [
+        1330,
+        180
+      ],
+      "parameters": {
+        "operation": "sendDocument",
+        "chatId": "={{ $('Event').first().json.chatId }}",
+        "binaryData": true,
+        "binaryPropertyName": "data",
+        "additionalFields": {
+          "fileName": "Doctor-Visit-Summary.pdf"
+        }
+      }
+    },
+    {
+      "name": "Private callback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const q=$input.first().json.callback_query; return q?.message?.chat?.type==='private'?[{json:{id:q.id}}]:[];"
+      },
+      "id": "d2b6ce56-46e4-4fd3-a478-6f3662be616c",
+      "position": [
+        220,
+        390
+      ]
+    },
+    {
+      "name": "Acknowledge tap",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "parameters": {
+        "resource": "callback",
+        "operation": "answerQuery",
+        "queryId": "={{ $json.id }}",
+        "additionalFields": {}
+      },
+      "id": "f464cff9-85e1-45f1-9daa-7e5ca68876a7",
+      "position": [
+        440,
+        390
+      ]
+    }
+  ],
+  "connections": {
+    "Telegram": {
+      "main": [
+        [
+          {
+            "node": "Event",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Private callback",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Event": {
+      "main": [
+        [
+          {
+            "node": "Visit service",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Visit service": {
+      "main": [
+        [
+          {
+            "node": "Reply?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply?": {
+      "main": [
+        [
+          {
+            "node": "Send preview or prompt",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "PDF?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF?": {
+      "main": [
+        [
+          {
+            "node": "Fetch private PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch private PDF": {
+      "main": [
+        [
+          {
+            "node": "Deliver document",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Private callback": {
+      "main": [
+        [
+          {
+            "node": "Acknowledge tap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataErrorExecution": "none",
+    "saveDataSuccessExecution": "none",
+    "saveManualExecutions": false,
+    "saveExecutionProgress": false
+  }
+}

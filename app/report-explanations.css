@@ -1,0 +1,32 @@
+.medical-disclaimer{
+  display:flex;align-items:flex-start;gap:9px;
+  padding:10px 12px;margin:12px 0;border:1px solid #ded8ed;border-radius:10px;
+  color:#3f3655;background:#f6f3fc;font-size:.86rem
+}
+.medical-disclaimer>svg{flex:none;margin-top:1px;color:#654ca1}
+.medical-disclaimer p{margin:3px 0 0}
+.test-explanations{margin:14px 0;padding:14px;background:#fff;border:1px solid #e5deee;border-radius:12px}
+.test-explanations h3,.test-explanations h4{
+  display:flex;align-items:center;gap:7px;margin:0 0 8px;font-size:1rem
+}
+.test-explanations h3 svg,.test-explanations h4 svg{color:#654ca1;flex:none}
+.test-explanations dl{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr));gap:8px 15px;
+  margin:0 0 8px
+}
+.test-explanations dl>div{padding:7px 0;border-top:1px solid #eee9f4;break-inside:avoid}
+.test-explanations dt{font-size:.87rem;font-weight:700;overflow-wrap:anywhere}
+.test-explanations dd{font-size:.84rem;line-height:1.4;color:#514762;margin:3px 0 0}
+.test-explanations a{font-size:.8rem}
+.test-explanations-compact{padding:10px;margin:10px 0 0;background:#faf8fd}
+@media print{
+  .doctor-sheet .medical-disclaimer{display:block;margin:6pt 0 0;padding:4pt 0;border:0;border-top:1px solid #aaa;border-radius:0;background:none;color:#333;font-size:8pt;break-inside:avoid}
+  .doctor-sheet .medical-disclaimer svg,.doctor-sheet .test-explanations svg{display:none!important}
+  .doctor-sheet .test-explanations{padding:5pt 0 0;margin:0;border:0;background:none}
+  .doctor-sheet .test-explanations h4{margin:0 0 3pt;font-size:9pt;break-after:avoid}
+  .doctor-sheet .test-explanations dl{display:block;margin:0}
+  .doctor-sheet .test-explanations dl>div{display:block;border:0;margin:0 0 2pt;padding:0;font-size:8pt}
+  .doctor-sheet .test-explanations dt,.doctor-sheet .test-explanations dd{display:inline;margin:0;font-size:8pt;color:#333}
+  .doctor-sheet .test-explanations dt::after{content:" · "}
+  .doctor-sheet .test-explanations a{font-size:8pt;color:#333}
+}
