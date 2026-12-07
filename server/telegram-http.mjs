@@ -1,10 +1,9 @@
-import {createHash,timingSafeEqual} from 'node:crypto'
+import {matchesN8nToken,n8nToken} from './n8n-auth.mjs'
 import {loadEnv} from 'vite'
 import {visitService} from './telegram.mjs'
 import {renderPdf} from './pdf.mjs'
 
 const base='/api/integrations/telegram/'
-const digest=s=>createHash('sha256').update(s).digest()
 export function telegramHandler(token,service=visitService()){
   return async(req,res,next)=>{
     const path=req.url?.split('?')[0]
@@ -15,8 +14,8 @@ export function telegramHandler(token,service=visitService()){
       res.end(Buffer.isBuffer(body)?body:JSON.stringify(body))
     }
     if(req.method!=='POST')return send(405,{error:'POST required'})
-    if(!token)return send(503,{error:'Visit service unavailable'})
-    if(!pair&&!timingSafeEqual(digest(req.headers.authorization??''),digest('Bearer '+token)))return send(401,{error:'Unauthorized'})
+    if(pair&&!token)return send(503,{error:'Visit service unavailable'})
+    if(!pair&&!matchesN8nToken(req.headers.authorization,token))return send(401,{error:'Unauthorized'})
     if(req.headers['content-type']?.split(';')[0]!=='application/json')return send(415,{error:'JSON required'})
     if(pair&&req.headers['sec-fetch-site']==='cross-site')return send(403,{error:'Cross-site request'})
     let body
@@ -43,7 +42,7 @@ export function telegramHandler(token,service=visitService()){
   }
 }
 function setup(server){
-  const token=process.env.N8N_SERVICE_TOKEN||loadEnv(server.config.mode,server.config.root,'N8N_').N8N_SERVICE_TOKEN
+  const token=n8nToken({...loadEnv(server.config.mode,server.config.root,['REPORT_SAATHI_N8N_', 'N8N_']),...process.env})
   const service=visitService()
   const timer=setInterval(service.sweep,30000).unref()
   server.httpServer?.once('close',()=>clearInterval(timer))

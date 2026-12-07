@@ -1,0 +1,14 @@
+{
+  "name": "labtalk",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-01-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "d1_databases": [
+    {
+      "binding": "VISITS_DB",
+      "database_name": "labtalk-visits",
+      "database_id": "e11fccb9-7f3a-482c-8260-f5a6202c7d94",
+      "migrations_dir": "migrations"
+    }
+  ]
+}

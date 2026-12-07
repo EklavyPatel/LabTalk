@@ -35,7 +35,7 @@ def smoke(conn, token):
     preview = event('Does the earlier follow-up plan still apply?')
     assert 'Medicine name unknown' in preview['text']
     result = press(preview, 'Send my PDF')
-    assert result['filename'] == 'Doctor-Visit-Summary.pdf'
+    assert result['action'] == 'pdf' and set(result) == {'action', 'pdfId'}
     access = dict(pdfId=result['pdfId'], chatId=run, userId=run)
     request('pdf', dict(access, chatId='different'), status=404)
     pdf = request('pdf', access)
@@ -53,4 +53,4 @@ if __name__ == '__main__':
     url = urlsplit(os.getenv('REPORT_SAATHI_URL', 'http://127.0.0.1:4173'))
     cls = http.client.HTTPSConnection if url.scheme == 'https' else http.client.HTTPConnection
     conn = cls(url.hostname, url.port, timeout=15)
-    smoke(conn, os.environ['N8N_SERVICE_TOKEN'])
+    smoke(conn, os.getenv('REPORT_SAATHI_N8N_TOKEN') or os.environ['N8N_SERVICE_TOKEN'])

@@ -5,3 +5,7 @@ dist/
 *.tsbuildinfo
 
 .playwright-mcp/
+
+.wrangler/
+.dev.vars
+.dev.vars.*

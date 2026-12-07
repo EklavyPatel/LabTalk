@@ -22,7 +22,18 @@ function session(){
   let now=0,id=0,last
   const service=visitService({now:()=>now})
   const base={chatId:'51',userId:'12',chatType:'private'}
-  const send=(k,p={})=>service.event({...base,updateId:String(++id),kind:'message',text:k,...p})
+  const send=(k,p={})=>{
+    const result=service.event({...base,updateId:String(++id),kind:'message',text:k,...p})
+    if(result.action==='reply'){
+      assert.ok(result.text.length>0 && [...result.text].length<=4096)
+      assert.ok(result.buttons.length<=2)
+      for(const row of result.buttons){
+        assert.ok(row.length>=1 && row.length<=2)
+        for(const button of row)assert.ok(button.text && Buffer.byteLength(button.data)<=64)
+      }
+    }
+    return result
+  }
   const say=t=>last=send(t)
   const button=(name)=>{const b=last.buttons.flat().find(b=>b.text===name);assert.ok(b,name);return b.data}
   const click=name=>last=send('',{kind:'callback',callbackData:button(name)})
@@ -37,14 +48,15 @@ test('fictional Doctor View, corrected answers, opaque single send and bound ret
   s.say('first reason');s.say('Mujhe ek medicine se allergy hai, naam yaad nahi')
   let draft=s.say('Does the earlier plan still apply?')
   assert.match(draft.text,/Medicine name unknown/);assert.match(draft.text,/Clinician’s written note/)
-  s.click('Edit reason');draft=s.say('Second opinion <&> डॉक्टर')
+  s.click('Edit answers');s.click('Edit reason');draft=s.say('Second opinion <&> डॉक्टर')
   assert.doesNotMatch(draft.text,/first reason/)
   const send=s.button('Send my PDF')
   const request={kind:'callback',callbackData:send,updateId:'confirm'}
   assert.equal(s.send('',{...request,userId:'other',updateId:'intruder'}).action,'ignore')
   const result=s.send('',request)
-  assert.equal(result.filename,'Doctor-Visit-Summary.pdf')
-  assert.equal(s.send('',request).action,'ignore')
+  assert.deepEqual(result,{action:'pdf',pdfId:result.pdfId})
+  assert.ok(result.pdfId)
+  assert.deepEqual(s.send('',request),result)
   assert.equal(s.send('',{...request,updateId:'another'}).action,'ignore')
   const access={...s.base,pdfId:result.pdfId}
   assert.equal(s.service.pdf({...access,chatId:'other'}),null)
@@ -63,8 +75,9 @@ test('no records, skip, back, duplicates, canceled, expired, unsupported and urg
   assert.equal(s.send('',{kind:'file'}).action,'ignore')
   s.say('hello');s.click('Start visit');s.click('Continue without records')
   const m={updateId:'fixed'}
-  assert.match(s.send('Review visit',m).text,/allergy/)
-  assert.equal(s.send('Review visit',m).action,'ignore')
+  const original=s.send('Review visit',m)
+  assert.match(original.text,/allergy/)
+  assert.deepEqual(s.send('Review visit',m),original)
   s.say('Back');s.say('Review plan');s.click('Skip')
   const p=s.click('Skip')
   assert.match(p.text,/Allergies and reactions\nNot provided/);assert.doesNotMatch(p.text,/no known allergies/)

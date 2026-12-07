@@ -88,7 +88,7 @@ npm run build
 npm start -- --port 4173 --strictPort
 ```
 
-Before starting, set **N8N_SERVICE_TOKEN** to a long random secret in the server environment or the ignored root .env. Restart after changes. Set the same value in an n8n **Header Auth** credential, header name **Authorization**, value **Bearer** followed by a space and the secret. Keep the Telegram bot token in an n8n **Telegram API** credential only. The example environment file contains empty variable names. For local development, `npm run dev` mounts the same routes, normally on port 5173.
+Existing deployments can still use **N8N_SERVICE_TOKEN**. Before starting, set **REPORT_SAATHI_N8N_TOKEN** to a long random secret in the server environment or the ignored root .env. Restart after changes. Set the same value in an n8n **Header Auth** credential, header name **Authorization**, value **Bearer** followed by a space and the secret. Keep the Telegram bot token in an n8n **Telegram API** credential only. The example environment file contains empty variable names. For local development, `npm run dev` mounts the same routes, normally on port 5173.
 
 Use HTTPS in front of the app and n8n. Serve the web app and its API on the same origin. Keep the app process behind the reverse proxy. Serving only dist/ omits the API. The workflow defaults to http://report-saathi:4173 on a private container network with the app at hostname report-saathi. Change the two HTTP Request node URLs to the address reachable **from n8n**. For n8n Cloud use the HTTPS app URL. Configure the proxy upstream Host as report-saathi, or set __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS to the public app hostname. Telegram needs access to the n8n HTTPS webhook, including a correctly configured n8n WEBHOOK_URL behind a proxy.
 
@@ -99,11 +99,11 @@ Use HTTPS in front of the app and n8n. Serve the web app and its API on the same
 3. Publish/activate the workflow. In a private chat with the bot send **Kal doctor ke paas jaana hai, meri summary bana do.** Choose **Fictional demo**, answer or skip the three questions, edit the preview, then tap **Send my PDF**. Long previews have page buttons. The file is delivered as **Doctor-Visit-Summary.pdf**. Telegram group chats and attachment-only updates are ignored. Upload personal report files in the web app for review, then pair their confirmed values.
 4. For web pairing, use the same browser tab if the personal data is temporary, or the same browser profile for opted-in saved history. Enter the code from your own private chat, choose individual reports and history entries, inspect the exact text and confirm. Return to Telegram and tap **Continue**.
 
-An example fictional n8n event, with N8N_SERVICE_TOKEN already set in the calling shell:
+An example fictional n8n event, with REPORT_SAATHI_N8N_TOKEN already set in the calling shell:
 
 ```sh
 curl -sS http://localhost:4173/api/integrations/telegram/event \
-  -H "Authorization: Bearer $N8N_SERVICE_TOKEN" -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer $REPORT_SAATHI_N8N_TOKEN" -H 'Content-Type: application/json' \
   -d '{"updateId":"example-1","chatId":"example-private","userId":"example-user","chatType":"private","kind":"message","text":"/cancel","callbackData":""}'
 ```
 
@@ -113,8 +113,28 @@ First response:
 {"action":"reply","text":"Draft discarded. A PDF already delivered stays in Telegram. /visit starts again.","buttons":[]}
 ```
 
-Use a fresh updateId for each new event. A duplicate returns ignore. With the app running, simulate the entire fictional visit and inspect the returned PDF with `python3 tests/telegram-smoke.py` (set N8N_SERVICE_TOKEN in the shell and optionally REPORT_SAATHI_URL). Use `npm test` to exercise all three paths, expiry, duplicate callbacks, longer PDFs and access controls.
+Use a fresh updateId for each new event. A duplicate returns its original response without changing the visit. With the app running, simulate the entire fictional visit and inspect the returned PDF with `python3 tests/telegram-smoke.py` (set REPORT_SAATHI_N8N_TOKEN in the shell and optionally REPORT_SAATHI_URL). Use `npm test` to exercise all three paths, expiry, duplicate callbacks, longer PDFs and access controls.
 
 ### Retention and delivery
 
-The single service process holds visits in memory for 30 minutes from start, pairing codes for 10 minutes, and authorized PDF content for 5 minutes from confirmation. Expired entries are rejected immediately and swept every 30 seconds. Restarting the service discards its memory. Codes are single-use with a 10-attempt limit per connecting IP and a shared limit of 200 per 10 minutes. A reverse proxy may share an IP budget across users. Opaque button values are replaced on each screen. Only Telegram update IDs are retained for up to 24 hours to suppress duplicates. PDF fetches require both original IDs and Bearer authentication. The workflow retries fetching bytes up to three times and avoids retrying an ambiguous Telegram document send. After a failed delivery or service restart, a patient can start a new visit.
+The single service process holds visits in memory for 30 minutes from start, pairing codes for 10 minutes, and authorized PDF content for 5 minutes from confirmation. Expired entries are rejected immediately and swept every 30 seconds. Restarting the service discards its memory. Codes are single-use with a 10-attempt limit per connecting IP and a shared limit of 200 per 10 minutes. A reverse proxy may share an IP budget across users. Opaque button values are replaced on each screen. Telegram update IDs and their original responses, which can contain preview text, are retained for up to 24 hours for replay. PDF fetches require both original IDs and Bearer authentication. The workflow retries fetching bytes up to three times and avoids retrying an ambiguous Telegram document send. After a failed delivery or service restart, a patient can start a new visit.
+
+## Deploy LabTalk to Cloudflare Pages with D1
+
+In Cloudflare **Workers & Pages**, create a **Pages** project and import the GitHub repository `EklavyPatel/LabTalk`. Grant the Cloudflare GitHub App access to that repository. Set the production branch to `main`, build command to `npm run build`, output directory to `dist`, and leave the root directory at the repository root. Use Node 22 for the build. Pages Functions in `functions/api` serve the API on the same origin as the web app. [Cloudflare Pages Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/)
+
+The repository's Wrangler config binds the `labtalk-visits` D1 database as `VISITS_DB`. For a different Cloudflare account, create a database there and replace the database ID before deployment. Initialize a new database with `npx wrangler d1 migrations apply labtalk-visits --remote`. [Pages Functions D1 bindings](https://developers.cloudflare.com/pages/functions/bindings/#d1-databases)
+
+Set these values under **Settings → Variables and Secrets** before deploying the features that use them.
+
+| Setting | Used for |
+| --- | --- |
+| `REPORT_SAATHI_N8N_TOKEN` | Secret shared with the n8n Header Auth credential |
+| `CF_ACCOUNT_ID` | Cloudflare account hosting Browser Run |
+| `CF_BROWSER_RENDERING_TOKEN` | Secret for a scoped Cloudflare API token with **Browser Run – Edit**, needed to generate Telegram PDFs on Pages |
+| `GEMINI_API_KEY` | Optional secret for the web guide, scanning, and transcription |
+| `GEMINI_MODEL` | Optional Gemini model override |
+
+Point the two HTTP Request nodes in the n8n workflow at the Pages HTTPS URL. The Telegram bot credential stays in n8n. Run the fictional smoke test against the public Pages URL with `REPORT_SAATHI_URL` and `REPORT_SAATHI_N8N_TOKEN` set in the shell. Browser Run receives escaped summary HTML after the patient requests a Telegram PDF. [Cloudflare Browser Run PDF endpoint](https://developers.cloudflare.com/browser-run/quick-actions/pdf-endpoint/)
+
+On Pages, D1 stores only data used by the temporary Telegram workflow. Web records remain on the device until the user explicitly selects and shares them. The same visit and PDF expiry limits apply. Pages removes expired entries on the next visit API request, and D1's own backup retention applies to earlier database versions. This demo stores the active state in one D1 row with revision checks to prevent concurrent requests from overwriting each other.

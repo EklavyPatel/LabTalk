@@ -1,10 +1,10 @@
-import {randomBytes} from 'node:crypto'
 import {sampleCase,emptyCase} from '../app/model.ts'
 import {sharedRecords} from '../app/doctorSelection.ts'
 import {isUrgent} from '../app/emergency.ts'
 
 const minute=60000
-const opaque=()=>randomBytes(12).toString('base64url')
+const randomHex=size=>Array.from(crypto.getRandomValues(new Uint8Array(size)), n=>n.toString(16).padStart(2,'0')).join('')
+const opaque=()=>randomHex(12)
 const ignore={action:'ignore'}
 const reply=(text,buttons=[])=>({action:'reply',text,buttons})
 const prompts=[
@@ -47,7 +47,9 @@ function pages(v) {
 }
 function screen(v,message,rows) {
   v.buttons=new Map()
-  return reply(message,rows.map(row=>row.map(([text,action])=>{
+  const text = Array.from(message).slice(0,4096).join('')
+  if(rows.length>2 || rows.some(row=>row.length<1||row.length>2))return reply(text)
+  return reply(text,rows.map(row=>row.map(([text,action])=>{
     const data=opaque()
     v.buttons.set(data,action)
     return {text,data}
@@ -62,14 +64,15 @@ function choose(v) {
   v.demo=false
   v.edit=false
   return screen(v,'Which records would you like to use?',[
-    [['Fictional demo','demo']],[['Use my web records','pair']],[['Continue without records','empty']],[cancel]])
+    [['Fictional demo','demo'],['Use my web records','pair']],
+    [['Continue without records','empty'],cancel]])
 }
 function ask(v,index) {
   v.stage='ask'
   v.index=index
   const current=v.answers[index]
   return screen(v,(index===0?'Saathi · AI report guide\n':'')+prompts[index]+(v.demo?'\nFictional demo':'')+'\nAnswer in English or Hinglish.'+(current?'\nCurrent answer: '+current:''),
-    [[['Skip','skip'],['Back','back'],cancel]])
+    [[['Skip','skip'],['Back','back']],[cancel]])
 }
 function preview(v,page=0) {
   v.stage='preview'
@@ -78,9 +81,10 @@ function preview(v,page=0) {
   const nav=[]
   if(page>0)nav.push(['Previous page','prev'])
   if(page+1<all.length)nav.push(['Next page','next'])
-  const rows=nav.length?[nav]:[]
-  rows.push(edits.map((text,i)=>[text,'edit'+i]),[['Change records','choose'],cancel])
-  if(page===all.length-1)rows.push([['Send my PDF','send']])
+  const edit=['Edit answers','edit-menu']
+  const rows=page<all.length-1
+    ? [nav,[edit,cancel]]
+    : [[...nav,edit],[cancel,['Send my PDF','send']]]
   return screen(v,'Review '+(page+1)+'/'+all.length+' · Check your details before sending.\n\n'+all[page],rows)
 }
 function validRecords(r) {
@@ -89,15 +93,22 @@ function validRecords(r) {
     !(r.noAllergies && r.allergies.length)
 }
 
-export function visitService({now=Date.now}={}) {
-  const visits=new Map(),seen=new Map(),pdfs=new Map(),attempts=new Map()
+export function visitService({now=Date.now,state={}}={}) {
+  const visits=new Map(state.visits?.map(([key,v])=>[key,{...v,buttons:new Map(v.buttons)}]))
+  const seen=new Map(state.seen),pdfs=new Map(state.pdfs),attempts=new Map(state.attempts)
+  function snapshot(){
+    return {
+      visits:[...visits].map(([key,v])=>[key,{...v,buttons:[...v.buttons]}]),
+      seen:[...seen],pdfs:[...pdfs],attempts:[...attempts]
+    }
+  }
   function sweep(){
     for(const map of [visits,seen,pdfs,attempts])for(const [k,v] of map)if(v.until<=now())map.delete(k)
     for(const v of visits.values())if(v.codeUntil<=now())delete v.code
   }
   function pairMessage(v) {
     v.stage='pair'
-    return screen(v,'Open LabTalk in the browser holding your records. In Doctor View, open “Share records with Telegram”. Enter code '+v.code+' (10 minutes), check the preview and confirm. Then tap Continue here.',[[['Continue','check'],['Back','choose'],cancel]])
+    return screen(v,'Open LabTalk in the browser holding your records. In Doctor View, open “Share records with Telegram”. Enter code '+v.code+' (10 minutes), check the preview and confirm. Then tap Continue here.',[[['Continue','check'],['Back','choose']],[cancel]])
   }
   function pair(code,records,address) {
     sweep()
@@ -120,9 +131,14 @@ export function visitService({now=Date.now}={}) {
     const message=e.kind==='message'
     const text=message&&typeof e.text==='string'?e.text.trim():''
     if(message&&!text || !message&&!validId(e.callbackData))return ignore
-    if(seen.has(e.updateId))return ignore
-    seen.set(e.updateId,{until:now()+24*60*minute})
     const key=JSON.stringify([e.chatId,e.userId])
+    const previous=seen.get(e.updateId)
+    if(previous)return previous.key===key?previous.response:ignore
+    const response=advance(e,key,message,text)
+    seen.set(e.updateId,{until:now()+24*60*minute,key,response})
+    return response
+  }
+  function advance(e,key,message,text){
     let v=visits.get(key)
     let action=message?'':v?.buttons.get(e.callbackData)
     if(message&&v?.stage==='ask'&&/^(skip|back)$/i.test(text))action=text.toLowerCase()
@@ -150,7 +166,7 @@ export function visitService({now=Date.now}={}) {
       return ask(v,0)
     }
     if(action==='pair'){
-      v.code=randomBytes(5).toString('hex').toUpperCase()
+      v.code=randomHex(5).toUpperCase()
       v.codeUntil=now()+10*minute
       v.paired=false
       return pairMessage(v)
@@ -160,17 +176,22 @@ export function visitService({now=Date.now}={}) {
       if(v.code)return pairMessage(v)
       return choose(v)
     }
+    if(action==='edit-menu')return screen(v,'Which answer would you like to edit?',[
+      edits.slice(0,2).map((label,index)=>[label,'edit'+index]),
+      [[edits[2],'edit2'],['Back to preview','review']]
+    ])
+    if(action==='review')return preview(v,v.page)
     if(action?.startsWith('edit')){v.edit=true;return ask(v,Number(action.slice(4)))}
     if(action==='next'||action==='prev')return preview(v,v.page+(action==='next'?1:-1))
     if(action==='send'){
       const pdfId=opaque()
       pdfs.set(pdfId,{key,sections:sections(v),until:now()+5*minute})
       visits.delete(key)
-      return {action:'pdf',pdfId,filename:'Doctor-Visit-Summary.pdf'}
+      return {action:'pdf',pdfId}
     }
     if(v.stage==='ask'){
       if(action==='back')return v.edit?preview(v):v.index?ask(v,v.index-1):choose(v)
-      if(text.length>1800)return screen(v,'Please shorten this answer to 1,800 characters.',[[['Skip','skip'],['Back','back'],cancel]])
+      if(text.length>1800)return screen(v,'Please shorten this answer to 1,800 characters.',[[['Skip','skip'],['Back','back']],[cancel]])
       v.answers[v.index]=action==='skip'?'':text
       return v.edit||v.index===2?preview(v):ask(v,v.index+1)
     }
@@ -183,5 +204,5 @@ export function visitService({now=Date.now}={}) {
     const p=pdfs.get(pdfId)
     return p?.key===JSON.stringify([chatId,userId])?p.sections:null
   }
-  return {event,pair,pdf,sweep}
+  return {event,pair,pdf,sweep,snapshot}
 }
