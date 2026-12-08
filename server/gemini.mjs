@@ -171,7 +171,13 @@ export function createGeminiHandler(env, request = fetch) {
           return send(503, { error: 'Google rejected the Gemini credentials or project access. Check the server API key and its restrictions.' })
         }
         if (upstream.status === 404) return send(503, { error: 'The configured Gemini model is unavailable for this key. Check GEMINI_MODEL and the project’s model access.' })
-        return send(502, { error: 'Google Gemini could not process the request. Try again shortly.' })
+        const upstreamCode = failure?.error?.status
+        const knownCodes = ['INVALID_ARGUMENT', 'FAILED_PRECONDITION', 'RESOURCE_EXHAUSTED', 'UNAVAILABLE', 'INTERNAL']
+        return send(502, {
+          error: 'Google Gemini could not process the request. Try again shortly.',
+          upstreamStatus: upstream.status,
+          ...(knownCodes.includes(upstreamCode) ? {upstreamCode} : {})
+        })
       }
       const data = await upstream.json()
       const candidate = data.candidates?.[0]

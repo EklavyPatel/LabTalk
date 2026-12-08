@@ -129,6 +129,23 @@ export default function WorkspaceHome({
         </button>
       </section>
     </div>
+    <section className="home-card home-telegram" aria-labelledby="home-telegram-title">
+      <div>
+        <h2 id="home-telegram-title">{t('Prepare your visit on Telegram','Telegram par visit ki taiyaari karein')}</h2>
+        <a className="home-text-action" href="https://t.me/Lab_Talk4ReportBot" target="_blank" rel="noopener noreferrer">
+          @LAB_TALK4REPORTBOT <ArrowUpRight size={15} aria-hidden="true"/>
+        </a>
+        <ol>
+          <li>{t('Scan the code or open the bot link, then send','Code scan karein ya bot link kholein, phir bhejein')} <code>/visit</code>.</li>
+          <li>{t('Choose Fictional demo, Use my web records, or Continue without records.','Fictional demo, Use my web records, ya Continue without records chunein.')}</li>
+          <li>{t('Answer the questions, review your summary, and tap Send my PDF.','Sawaalon ke jawaab dein, summary dekhein, aur Send my PDF par tap karein.')}</li>
+        </ol>
+        <p>{t('For web records, open Doctor View → Share records with Telegram. Enter the code from your chat, confirm your selection, then tap Continue in Telegram.','Web records ke liye Doctor View → Share records with Telegram kholein. Chat ka code daalein, selection confirm karein, phir Telegram mein Continue par tap karein.')}</p>
+      </div>
+      <div className="home-telegram-qr">
+        <img src="/telegram-bot-qr.png" alt={t('QR code for the LabTalk Telegram bot','LabTalk Telegram bot ka QR code')} width={1170} height={2532} loading="lazy"/>
+      </div>
+    </section>
     <div className="home-footnote">
       <ShieldCheck size={19}/>
       <p>{t('Saathi explains report terms and helps you prepare for a medical visit. Discuss abnormal or concerning results with a qualified healthcare professional.','Saathi report ke shabd samjhaata hai aur doctor visit ki taiyaari mein madad karta hai. Abnormal ya chinta waale results par qualified healthcare professional se baat karein.')}</p>
