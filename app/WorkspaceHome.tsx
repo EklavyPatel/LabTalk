@@ -133,7 +133,7 @@ export default function WorkspaceHome({
       <div>
         <h2 id="home-telegram-title">{t('Prepare your visit on Telegram','Telegram par visit ki taiyaari karein')}</h2>
         <a className="home-text-action" href="https://t.me/Lab_Talk4ReportBot" target="_blank" rel="noopener noreferrer">
-          @LAB_TALK4REPORTBOT <ArrowUpRight size={15} aria-hidden="true"/>
+          <span>@LAB_TALK4REPORTBOT</span> <ArrowUpRight size={15} aria-hidden="true"/>
         </a>
         <ol>
           <li>{t('Scan the code or open the bot link, then send','Code scan karein ya bot link kholein, phir bhejein')} <code>/visit</code>.</li>
