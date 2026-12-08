@@ -88,7 +88,7 @@ npm run build
 npm start -- --port 4173 --strictPort
 ```
 
-Existing deployments can still use **N8N_SERVICE_TOKEN**. Before starting, set **REPORT_SAATHI_N8N_TOKEN** to a long random secret in the server environment or the ignored root .env. Restart after changes. Set the same value in an n8n **Header Auth** credential, header name **Authorization**, value **Bearer** followed by a space and the secret. Keep the Telegram bot token in an n8n **Telegram API** credential only. The example environment file contains empty variable names. For local development, `npm run dev` mounts the same routes, normally on port 5173.
+The local Vite server also accepts the legacy **N8N_SERVICE_TOKEN**. Cloudflare Pages reads **REPORT_SAATHI_N8N_TOKEN**. Before starting, set **REPORT_SAATHI_N8N_TOKEN** to a long random secret in the server environment or the ignored root .env. Restart after changes. Set the same value in an n8n **Header Auth** credential, header name **Authorization**, value **Bearer** followed by a space and the secret. Keep the Telegram bot token in an n8n **Telegram API** credential only. The example environment file contains empty variable names. For local development, `npm run dev` mounts the same routes, normally on port 5173.
 
 Use HTTPS in front of the app and n8n. Serve the web app and its API on the same origin. Keep the app process behind the reverse proxy. Serving only dist/ omits the API. The workflow defaults to http://report-saathi:4173 on a private container network with the app at hostname report-saathi. Change the two HTTP Request node URLs to the address reachable **from n8n**. For n8n Cloud use the HTTPS app URL. Configure the proxy upstream Host as report-saathi, or set __VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS to the public app hostname. Telegram needs access to the n8n HTTPS webhook, including a correctly configured n8n WEBHOOK_URL behind a proxy.
 
@@ -130,11 +130,11 @@ Set these values under **Settings → Variables and Secrets** before deploying t
 | Setting | Used for |
 | --- | --- |
 | `REPORT_SAATHI_N8N_TOKEN` | Secret shared with the n8n Header Auth credential |
-| `CF_ACCOUNT_ID` | Cloudflare account hosting Browser Run |
-| `CF_BROWSER_RENDERING_TOKEN` | Secret for a scoped Cloudflare API token with **Browser Run – Edit**, needed to generate Telegram PDFs on Pages |
+| `CF_ACCOUNT_ID` | Cloudflare account for the optional Browser Run REST fallback |
+| `CF_BROWSER_RENDERING_TOKEN` | Secret for a scoped Cloudflare API token with **Browser Run – Edit**, optional REST fallback when the Browser Run binding is unavailable |
 | `GEMINI_API_KEY` | Optional secret for the web guide, scanning, and transcription |
 | `GEMINI_MODEL` | Optional Gemini model override |
 
-Point the two HTTP Request nodes in the n8n workflow at the Pages HTTPS URL. The Telegram bot credential stays in n8n. Run the fictional smoke test against the public Pages URL with `REPORT_SAATHI_URL` and `REPORT_SAATHI_N8N_TOKEN` set in the shell. Browser Run receives escaped summary HTML after the patient requests a Telegram PDF. [Cloudflare Browser Run PDF endpoint](https://developers.cloudflare.com/browser-run/quick-actions/pdf-endpoint/)
+Point the two HTTP Request nodes in the n8n workflow at the Pages HTTPS URL. The Telegram bot credential stays in n8n. Run the fictional smoke test against the public Pages URL with `REPORT_SAATHI_URL` and `REPORT_SAATHI_N8N_TOKEN` set in the shell. The `BROWSER` binding in Wrangler config connects Pages to Browser Run without an API token. Browser Run receives escaped summary HTML after the patient requests a Telegram PDF. [Cloudflare Browser Run PDF endpoint](https://developers.cloudflare.com/browser-run/quick-actions/pdf-endpoint/)
 
 On Pages, D1 stores only data used by the temporary Telegram workflow. Web records remain on the device until the user explicitly selects and shares them. The same visit and PDF expiry limits apply. Pages removes expired entries on the next visit API request, and D1's own backup retention applies to earlier database versions. This demo stores the active state in one D1 row with revision checks to prevent concurrent requests from overwriting each other.

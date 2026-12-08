@@ -1,4 +1,4 @@
-import {matchesN8nToken,n8nToken} from '../../server/n8n-auth.mjs'
+import {n8nAuthFailure,n8nUnauthorized} from '../../server/n8n-auth.mjs'
 import {createGeminiHandler} from '../../server/gemini.mjs'
 import {withVisitState} from '../../server/d1-visits.mjs'
 import {pagesPdf} from '../../server/pages-pdf.mjs'
@@ -31,9 +31,13 @@ export async function onRequest({request,env,next}) {
   const pair = path === '/api/telegram/pair'
   if (!pair && path!==integration+'event' && path!==integration+'pdf') return next()
   if (request.method !== 'POST') return json({error:'POST required'},405)
-  const token = n8nToken(env)
-  if (!pair && !matchesN8nToken(request.headers.get('Authorization'),token)) return json({error:'Unauthorized'},401)
-  if (!env.VISITS_DB || (pair && !token)) return json({error:'Visit service unavailable'},503)
+  const token = env.REPORT_SAATHI_N8N_TOKEN
+  if (!pair) {
+    const authorization = request.headers.get('authorization')
+    const reason = n8nAuthFailure(authorization,token)
+    if (reason) return json(n8nUnauthorized(reason,authorization,token),401)
+  }
+  if (!env.VISITS_DB || (pair && !token?.trim())) return json({error:'Visit service unavailable'},503)
   if (pair && request.headers.get('Origin') !== url.origin) return json({error:'Cross-site request'},403)
   if (request.headers.get('Content-Type')?.split(';')[0] !== 'application/json') return json({error:'JSON required'},415)
   let body

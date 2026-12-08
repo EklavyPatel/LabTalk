@@ -9,14 +9,21 @@ export function documentHtml(sections) {
 }
 
 export async function pagesPdf(sections, env, request = fetch) {
-  if (!env.CF_BROWSER_RENDERING_TOKEN || !env.CF_ACCOUNT_ID) throw new Error('PDF rendering unavailable')
-  const url = 'https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(env.CF_ACCOUNT_ID)+'/browser-rendering/pdf'
-  const response = await request(url, {
-    method: 'POST',
-    headers: {Authorization:'Bearer '+env.CF_BROWSER_RENDERING_TOKEN, 'Content-Type':'application/json'},
-    body: JSON.stringify({html:documentHtml(sections),pdfOptions:{preferCSSPageSize:true}}),
-    signal: AbortSignal.timeout(15000)
-  })
+  const options = {html:documentHtml(sections),pdfOptions:{preferCSSPageSize:true}}
+  const response = typeof env.BROWSER?.quickAction === 'function'
+    ? await env.BROWSER.quickAction('pdf', options)
+    : await renderViaApi(options, env, request)
   if (!response.ok || !response.headers.get('content-type')?.startsWith('application/pdf')) throw new Error('PDF rendering unavailable')
   return response.arrayBuffer()
+}
+
+async function renderViaApi(options, env, request) {
+  if (!env.CF_BROWSER_RENDERING_TOKEN || !env.CF_ACCOUNT_ID) throw new Error('PDF rendering unavailable')
+  const url = 'https://api.cloudflare.com/client/v4/accounts/'+encodeURIComponent(env.CF_ACCOUNT_ID)+'/browser-rendering/pdf'
+  return request(url, {
+    method: 'POST',
+    headers: {Authorization:'Bearer '+env.CF_BROWSER_RENDERING_TOKEN, 'Content-Type':'application/json'},
+    body: JSON.stringify(options),
+    signal: AbortSignal.timeout(15000)
+  })
 }
