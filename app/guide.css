@@ -23,5 +23,5 @@
 .guide-connection{margin:0;padding:9px 12px;border-radius:9px;color:#64411c;background:#fff4e5;font-size:13px}
 .guide-connection-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 0}
 .guide-connection-controls button{font-size:13px;padding:7px 9px}
-.microphone-notice{margin:0 14px 14px;padding:10px 12px;border-radius:9px;background:#fff4e5;color:#62401f;font-size:.81rem}
-@media(max-width:820px){.microphone-notice{grid-column:1/-1;grid-row:5}}
+.guide-notice{margin:0 14px 14px;padding:10px 12px;border-radius:9px;background:#fff4e5;color:#62401f;font-size:.81rem}
+@media(max-width:820px){.guide-notices{grid-column:1/-1}}

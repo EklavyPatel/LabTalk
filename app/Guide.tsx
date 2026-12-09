@@ -12,11 +12,19 @@ import {AudioLines,Mic,Square,Volume2,Sparkles,Pencil,Hand} from 'lucide-react'
 
 type Props = { avatarName: string, onRenameAvatar: (name: string) => void, reports: Report[], lang: string, onNote: (text: string, type: 'Allergy' | 'Condition') => void, onQuestion: (text: string) => void, onDoctor: () => void, onSource: (report: Report, row: Row) => void }
 type Draft = { kind: 'Allergy' | 'Condition' | 'Question', text: string }
+
+function localVoice(hi: boolean) {
+  return window.speechSynthesis?.getVoices().find(voice =>
+    voice.localService && voice.lang.toLowerCase().split(/[-_]/)[0] === (hi ? 'hi' : 'en')
+  )
+}
+
 export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNote, onQuestion, onDoctor, onSource }: Props) {
   const hi = /^(hi|hinglish)/i.test(lang), t = (a: string, b: string) => hi ? b : a
   const entries = [...reports].reverse().flatMap(r => r.rows.filter(row => row.confirmed).map(row => ({ r, row })))
   const [id, setId] = useState(''), entry = entries.find(e => rowKey(e.r, e.row) === id) || entries[0]
-  const [input, setInput] = useState(''), [messages, setMessages] = useState<{speaker:'user'|'avatar'|'status',text:string}[]>([]), [draft, setDraft] = useState<Draft | null>(null)
+  const [input, setInput] = useState(''), [messages, setMessages] = useState<{speaker:'user'|'avatar',text:string}[]>([]), [draft, setDraft] = useState<Draft | null>(null)
+  const [reviewTranscript, setReviewTranscript] = useState(false)
   const [nameInput,setNameInput]=useState<string|null>(null)
   const [greetingWave,setGreetingWave]=useState(1)
   const greeting=t(
@@ -25,6 +33,7 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
   )
   const [readBack, setReadBack] = useState(false)
   const [speaking,setSpeaking]=useState(false)
+  const [speechNotice,setSpeechNotice]=useState<'unavailable'|'failed'|null>(null)
   const [consent, setConsent] = useState(false)
   const [shareTest,setShareTest]=useState(false)
   const [connectionError,setConnectionError]=useState('')
@@ -41,6 +50,7 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
   const chatRequest=useRef<AbortController|null>(null)
   const priorAction=useRef('')
   const transcript=useRef<HTMLDivElement>(null)
+  const activeUtterance=useRef<SpeechSynthesisUtterance|null>(null)
 
   function say(message:string, speak=readBack){
     setMessages(previous=>[...previous,{speaker:'avatar',text:message}])
@@ -48,19 +58,35 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
   }
 
   function speakMessage(message:string){
-    const voice=window.speechSynthesis?.getVoices().find(option=>option.localService&&option.lang.startsWith(hi?'hi':'en'))
-    if(!voice){
-      setMessages(previous=>[...previous,{speaker:'status',text:t('A matching on-device voice is unavailable. Read the reply above.','Is device par matching voice nahi mili. Jawaab upar padhein.')}])
+    const synthesis=window.speechSynthesis
+    const voice=localVoice(hi)
+    stopSpeech()
+    if(!synthesis||!voice||typeof SpeechSynthesisUtterance==='undefined'){
+      setReadBack(false)
+      setSpeechNotice('unavailable')
       return
     }
-    speechSynthesis.cancel()
+    setSpeechNotice(null)
     const utterance=new SpeechSynthesisUtterance(message)
     utterance.voice=voice
     utterance.lang=voice.lang
     utterance.rate=0.92
-    utterance.onstart=()=>setSpeaking(true)
-    utterance.onend=utterance.onerror=()=>setSpeaking(false)
-    speechSynthesis.speak(utterance)
+    utterance.onstart=()=>{if(activeUtterance.current===utterance)setSpeaking(true)}
+    utterance.onend=()=>{
+      if(activeUtterance.current!==utterance)return
+      activeUtterance.current=null
+      setSpeaking(false)
+    }
+    function playbackFailed(){
+      if(activeUtterance.current!==utterance)return
+      activeUtterance.current=null
+      setSpeaking(false)
+      setReadBack(false)
+      setSpeechNotice('failed')
+    }
+    utterance.onerror=playbackFailed
+    activeUtterance.current=utterance
+    try{synthesis.speak(utterance)}catch{playbackFailed()}
   }
   function playGreeting(){
     setGreetingWave(count=>count+1)
@@ -80,12 +106,31 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
     releaseMic()
   }
   useEffect(()=>{
-    window.speechSynthesis?.getVoices()
-    return ()=>{cancelVoice();chatRequest.current?.abort();window.speechSynthesis?.cancel()}
+    return ()=>{
+      cancelVoice()
+      chatRequest.current?.abort()
+      activeUtterance.current=null
+      window.speechSynthesis?.cancel()
+    }
   },[])
+  useEffect(()=>{
+    const synthesis=window.speechSynthesis
+    function refreshVoices(){
+      if(typeof SpeechSynthesisUtterance!=='undefined'&&localVoice(hi)){
+        setSpeechNotice(notice=>notice==='unavailable'?null:notice)
+      }
+    }
+    synthesis?.addEventListener('voiceschanged',refreshVoices)
+    refreshVoices()
+    return ()=>synthesis?.removeEventListener('voiceschanged',refreshVoices)
+  },[hi])
   useEffect(()=>{const log=transcript.current;if(log)log.scrollTop=log.scrollHeight},[messages,busy])
   function stop(){cancelVoice();setMic('idle')}
-  function stopSpeech(){window.speechSynthesis?.cancel();setSpeaking(false)}
+  function stopSpeech(){
+    activeUtterance.current=null
+    window.speechSynthesis?.cancel()
+    setSpeaking(false)
+  }
   function finishRecording(){
     const audio=recorder.current
     if(audio?.state!=='recording')return
@@ -153,10 +198,10 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
           }
           const result=await geminiRequest<{transcript:string}>('/api/transcribe',clip,mime,request.signal)
           if(token!==capture.current)return
-          if(isUrgent(result.transcript)){setMessages(previous=>[...previous,{speaker:'user',text:result.transcript}]);urgent(true);return}
+          if(isUrgent(result.transcript)){setMessages(previous=>[...previous,{speaker:'user',text:result.transcript}]);urgent(Boolean(localVoice(hi)));return}
           if(result.transcript){
             setInput(result.transcript)
-            say(t('Check your transcript, then press Send.','Transcript padhein, phir Bhejein dabayein.'),false)
+            setReviewTranscript(true)
           }else setMicNotice(t('No clear speech was recognized. Try recording again or type your message.','Awaaz saaf nahi thi. Dobara record karein ya type karein.'))
         }catch(error){
           if(!request.signal.aborted)setMicNotice(error instanceof Error?error.message:t('Transcription failed. Try again or type your message.','Transcript nahi ban paaya. Dobara try karein ya type karein.'))
@@ -173,7 +218,7 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
         setMicNotice(t('Recording stopped because of a browser error. Try again.','Browser error ke kaaran recording ruk gayi. Dobara try karein.'))
       }
       audio.start()
-      setReadBack(true)
+      if(localVoice(hi)&&typeof SpeechSynthesisUtterance!=='undefined')setReadBack(true)
       setMic('recording')
       timer.current=setTimeout(finishRecording,20000)
     }catch(error){
@@ -269,7 +314,7 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
 
   async function send() {
     const s = input.trim(); if (!s || busy || emergency) return
-    setInput(''); setDraft(null); setMessages(m => [...m, {speaker:'user',text:s}])
+    setInput(''); setReviewTranscript(false); setDraft(null); setMessages(m => [...m, {speaker:'user',text:s}])
     if (isUrgent(s)) { urgent(); return }
     const simpleGreeting=s.trim().toLowerCase().replace(/[!.?,]+$/,'').replace(/\s+/g,' ')
     const greetingTarget=simpleGreeting.replace(/^(?:hi|hello|hey|namaste)[, ]*/, '')
@@ -339,14 +384,19 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
         {mic==='recording'&&<button type="button" onClick={finishRecording}><Square size={14}/> {t('Stop and transcribe','Rokein aur transcript banaayein')}</button>}
         {mic!=='idle'&&<button type="button" onClick={stop}>{t('Cancel microphone','Microphone radd karein')}</button>}
       </div>
-      {micNotice&&!emergency&&<p className="microphone-notice" role="status">{micNotice}</p>}
+      {(speechNotice||(micNotice&&!emergency))&&<div className="guide-notices">
+        {speechNotice&&<p className="guide-notice" role="status">{speechNotice==='unavailable'
+          ?t('No on-device voice is available for this language. You can read replies in the chat.','Is bhasha ke liye device par voice nahi mili. Jawaab chat mein padhein.')
+          :t('Voice playback failed. You can read replies in the chat.','Awaaz nahi chal paayi. Jawaab chat mein padhein.')}</p>}
+        {micNotice&&!emergency&&<p className="guide-notice" role="status">{micNotice}</p>}
+      </div>}
     </aside>
     <div className="guide-conversation">
     <header><div><h2>{t(`Talk to ${avatarName}`,`${avatarName} se baat karein`)}</h2><small>AI report guide · {consent&&!connectionError?'Gemini enabled':t('Guided mode','Guided mode')}</small></div><Sparkles size={20}/></header>
     {connectionError&&<p role="status" className="guide-connection">{connectionError} {t('You can continue in guided mode.','Aap guided mode mein baat jaari rakh sakte hain.')}</p>}
     <div className="guide-log" ref={transcript} role="log" aria-live="polite">
       <p>{greeting}</p>
-      {messages.map((message,i)=><p key={i} className={message.speaker==='user'?'chat-user':''}>{message.speaker==='status'?message.text:(message.speaker==='user'?'You':avatarName)+' · '+message.text}</p>)}
+      {messages.map((message,i)=><p key={i} className={message.speaker==='user'?'chat-user':''}>{(message.speaker==='user'?'You':avatarName)+' · '+message.text}</p>)}
       {busy&&<p role="status">{t(`${avatarName} is thinking…`,`${avatarName} soch raha hai…`)}</p>}
     </div>
     {emergency ? <strong role="alert">{t('Please contact urgent local medical help now.', 'Abhi emergency help lein.')}</strong> : <>
@@ -370,10 +420,11 @@ export default function Guide({ avatarName, onRenameAvatar, reports, lang, onNot
         <button disabled={!draft.text.trim()} onClick={() => { if (draft.kind === 'Question') onQuestion(draft.text.trim()); else onNote(draft.text.trim(), draft.kind); setDraft(null); say(t('Saved for your visit.', 'Visit ke liye save ho gaya.')) }}>{t('Confirm and save', 'Confirm karke save karein')}</button> <button onClick={() => setDraft(null)}>{t('Discard', 'Hataayein')}</button>
       </div>}
       <form onSubmit={e => { e.preventDefault(); void send() }}>
-        <label>{t('Your message', 'Aapka message')}<input maxLength={2000} value={input} onChange={e => setInput(e.target.value)} placeholder={t(`Ask ${avatarName}…`, `${avatarName} se poochhein…`)} />
+        <label>{t('Your message', 'Aapka message')}<input maxLength={2000} value={input} aria-describedby={reviewTranscript?'guide-transcript-hint':undefined} onChange={e => {setInput(e.target.value);if(!e.target.value.trim())setReviewTranscript(false)}} placeholder={t(`Ask ${avatarName}…`, `${avatarName} se poochhein…`)} />
         </label>
         <button disabled={busy || !input.trim()}>{busy ? '…' : t('Send', 'Bhejein')}</button>
       </form>
+      {reviewTranscript&&<small id="guide-transcript-hint" role="status">{t('Check your transcript, then press Send.','Transcript padhein, phir Bhejein dabayein.')}</small>}
       <details className="guide-consent" open>
         <summary>{t('Gemini chat and microphone','Gemini chat aur microphone')}</summary>
         <p>{t('Google Gemini receives your submitted message. Audio goes to Gemini when you tap Stop and transcribe or reach the 20-second limit. Cancel discards the recording. Use fictional or redacted details for this demo. Spoken replies use an available on-device voice.','Google Gemini ko bheja hua message milta hai. Stop karne par ya 20 second poore hone par audio Gemini ko jaata hai. Cancel karne par recording hata di jaati hai. Demo mein kalpanik ya redacted jaankari dein.')}</p>
