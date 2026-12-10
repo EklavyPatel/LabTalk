@@ -75,29 +75,62 @@ test('cloud PDF markup escapes patient text and preserves printed characters',()
   assert.ok(html.includes('&lt;script&gt; रोग 10³/µL &amp; &quot;'))
 })
 
-test('both Pages endpoints diagnose authentication without logging credential values',async t=>{
+test('both Pages endpoints reject invalid credentials without exposing authentication details',async t=>{
   const log=t.mock.method(console,'log',()=>{})
   const cases=[
-    {reason:'env_missing',header:'Bearer example',token:undefined},
-    {reason:'env_missing',header:'Bearer example',token:'  \n'},
-    {reason:'header_missing',header:null,token:'example'},
-    {reason:'bad_scheme',header:'Basic example',token:'example'},
-    {reason:'mismatch',header:'Bearer   different',token:' example '}
+    {header:'Bearer example',token:undefined},
+    {header:'Bearer example',token:'  \n'},
+    {header:null,token:'example'},
+    {header:'Basic example',token:'example'},
+    {header:'Bearer   different',token:' example '}
   ]
   for(const route of ['event','pdf']){
-    for(const {reason,header,token} of cases){
+    for(const {header,token} of cases){
       const request=new Request('https://labtalk.example/api/integrations/telegram/'+route,{
         method:'POST',headers:header===null?{}:{authorization:header}
       })
       const denied=await onRequest({request,env:{REPORT_SAATHI_N8N_TOKEN:token}})
       assert.equal(denied.status,401)
-      assert.deepEqual(await denied.json(),{error:'Unauthorized',reason})
-      assert.deepEqual(log.mock.calls.at(-1).arguments,[{
-        reason,headerLength:header?.length??0,envLength:token?.length??0,
-        headerHasOuterWhitespace:false,envHasOuterWhitespace:token!=null&&token!==token.trim()
-      }])
+      assert.deepEqual(await denied.json(),{error:'Unauthorized'})
     }
   }
-  assert.equal(log.mock.callCount(),2*cases.length)
+  assert.equal(log.mock.callCount(),0)
   assert.equal(n8nAuthFailure('bEaReR   example \n','\n example '),null)
+})
+
+test('Pages limits Gemini across routes and allows a new minute',async t=>{
+  const db = new DatabaseSync(':memory:')
+  t.after(()=>db.close())
+  db.exec(readFileSync(new URL('../migrations/0002_gemini_rate_limits.sql',import.meta.url),'utf8'))
+  const env = {
+    GEMINI_API_KEY:'fictional',
+    VISITS_DB:{
+      prepare(sql){return {bind(...params){return ()=>({meta:db.prepare(sql).run(...params)})}}},
+      batch(statements){return statements.map(run=>run())}
+    }
+  }
+  t.mock.method(Date,'now',()=>120000)
+  const upstream=t.mock.method(globalThis,'fetch',async()=>Response.json({
+    candidates:[{content:{parts:[{text:'{"action":"hello","test":""}'}]}}]
+  }))
+  function send(route='guide',address='192.0.2.1'){
+    return onRequest({env,request:new Request('https://labtalk.example/api/'+route,{
+      method:'POST',headers:{Origin:'https://labtalk.example','CF-Connecting-IP':address,'Content-Type':'application/json'},
+      body:'{"message":"Hello"}'
+    })})
+  }
+  for(let count=0;count<20;count++) assert.equal((await send()).status,200)
+  for(const route of ['guide','scan','transcribe','visit-draft']){
+    const denied=await send(route)
+    assert.equal(denied.status,429)
+    assert.equal(denied.headers.get('Retry-After'),'60')
+  }
+  assert.equal(upstream.mock.callCount(),20)
+  assert.equal((await send('guide','192.0.2.2')).status,200)
+  Date.now.mock.mockImplementation(()=>180000)
+  assert.equal((await send()).status,200)
+  assert.equal(db.prepare('SELECT COUNT(*) AS total FROM gemini_rate_limits').get().total,1)
+  delete env.VISITS_DB
+  assert.equal((await send()).status,503)
+  assert.equal(upstream.mock.callCount(),22)
 })

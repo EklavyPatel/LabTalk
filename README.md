@@ -60,6 +60,8 @@ Open the URL Vite prints, normally `http://localhost:5173`. The fictional case, 
 
 Set `GEMINI_API_KEY` in the ignored `.env` file and restart Vite. Set `GEMINI_MODEL` to override the server’s default, `gemini-3.1-flash-lite`. Gemini 3.5 Flash-Lite has also been verified on the hosted app with guide and fictional-file scan requests.
 
+The hosted app allows 20 Gemini requests per minute per client IP across the four AI endpoints. The database stores a hash scoped to that minute. A later request clears expired counters.
+
 **Scan with Gemini** sends the selected file to Google and accepts files up to 12 MiB. Gemini chat sends the submitted message, previous action category if present, and selected test name if included. The visit-draft and interview features send the selected fields or answers needed for the draft. Opt in using fictional or redacted data. [Gemini API terms](https://ai.google.dev/gemini-api/terms)
 
 For voice, open LabTalk on HTTPS or localhost, enable Gemini, and select **Start microphone**. **Stop and transcribe** sends the clip. Recording also ends and transcribes at 20 seconds. **Cancel microphone** discards the clip. Use the browser’s site permissions and **Retry microphone** if access is denied. [Browser microphone requirements](https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia)
@@ -70,7 +72,7 @@ For voice, open LabTalk on HTTPS or localhost, enable Gemini, and select **Start
 <summary><strong>Deploy Pages and connect Telegram</strong></summary>
 
 1. Connect the repo in Cloudflare Pages. Use production branch `main`, Node 22, `npm run build`, and output directory `dist`. Pages Functions serve the API from the same deployment. [Pages Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/)
-2. Bind a D1 database as `VISITS_DB`. For another Cloudflare account, replace the database ID in [wrangler.jsonc](wrangler.jsonc). Initialize a new database with `npx wrangler d1 migrations apply labtalk-visits --remote`. Use the configured `BROWSER` binding and compatibility date for PDF rendering. [Pages Functions bindings](https://developers.cloudflare.com/pages/functions/bindings/)
+2. Bind a D1 database as `VISITS_DB`. For another Cloudflare account, replace the database ID in [wrangler.jsonc](wrangler.jsonc). Apply pending migrations before deploying with `npx wrangler d1 migrations apply labtalk-visits --remote`. Use the configured `BROWSER` binding and compatibility date for PDF rendering. [Pages Functions bindings](https://developers.cloudflare.com/pages/functions/bindings/)
 3. Store `REPORT_SAATHI_N8N_TOKEN` as a production secret. Add `GEMINI_API_KEY` and optionally `GEMINI_MODEL` if enabling Gemini. A Browser Run REST fallback can use `CF_ACCOUNT_ID` and `CF_BROWSER_RENDERING_TOKEN` with Browser Run Edit permission. [Browser Run PDF](https://developers.cloudflare.com/browser-run/quick-actions/pdf-endpoint/)
 4. Import the [n8n workflow](integrations/report-saathi.n8n.json). Set the two HTTP Request URLs to the Pages HTTPS origin with paths `/api/integrations/telegram/event` and `/api/integrations/telegram/pdf`. Use one Header Auth credential with name `Authorization` and value `Bearer <REPORT_SAATHI_N8N_TOKEN>`, substituting the actual secret. Keep the bot token in n8n’s Telegram credential. Disable saved payloads and publish the workflow.
 

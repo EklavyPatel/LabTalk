@@ -15,15 +15,3 @@ export function n8nAuthFailure(authorization, token) {
   const supplied = authorization.slice(prefix[0].length).trim()
   return timingSafeEqual(digest(supplied),digest(expected)) ? null : 'mismatch'
 }
-
-export function n8nUnauthorized(reason, authorization, token) {
-  // TODO: Remove the extra 401 response field and metadata log once n8n authenticates.
-  console.log({
-    reason,
-    headerLength: authorization?.length ?? 0,
-    envLength: token?.length ?? 0,
-    headerHasOuterWhitespace: authorization != null && authorization !== authorization.trim(),
-    envHasOuterWhitespace: token != null && token !== token.trim()
-  })
-  return {error:'Unauthorized',reason}
-}

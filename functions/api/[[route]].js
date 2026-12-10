@@ -1,4 +1,4 @@
-import {n8nAuthFailure,n8nUnauthorized} from '../../server/n8n-auth.mjs'
+import {n8nAuthFailure} from '../../server/n8n-auth.mjs'
 import {createGeminiHandler} from '../../server/gemini.mjs'
 import {withVisitState} from '../../server/d1-visits.mjs'
 import {pagesPdf} from '../../server/pages-pdf.mjs'
@@ -20,7 +20,22 @@ async function guide(request,url,env) {
     headers:{...Object.fromEntries(request.headers),host:url.host},
     async *[Symbol.asyncIterator]() { if (request.body) yield* request.body }
   }
-  await createGeminiHandler(env)(input,res,()=>{})
+  async function checkLimit() {
+    const now = Math.floor(Date.now() / 1000)
+    const windowStart = now - now % 60
+    const address = request.headers.get('CF-Connecting-IP') || 'unknown'
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(windowStart + '/' + address))
+    const clientKey = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2,'0')).join('')
+    const db = env.VISITS_DB
+    const [,counter] = await db.batch([
+      db.prepare('DELETE FROM gemini_rate_limits WHERE window_start < ?').bind(windowStart),
+      db.prepare(`INSERT INTO gemini_rate_limits (window_start,client_key,requests) VALUES (?,?,1)
+        ON CONFLICT(window_start,client_key) DO UPDATE SET requests = requests + 1 WHERE requests < 20`)
+        .bind(windowStart,clientKey)
+    ])
+    return counter.meta.changes === 1 ? 0 : windowStart + 60 - now
+  }
+  await createGeminiHandler(env,fetch,checkLimit)(input,res,()=>{})
   return response
 }
 
@@ -35,7 +50,7 @@ export async function onRequest({request,env,next}) {
   if (!pair) {
     const authorization = request.headers.get('authorization')
     const reason = n8nAuthFailure(authorization,token)
-    if (reason) return json(n8nUnauthorized(reason,authorization,token),401)
+    if (reason) return json({error:'Unauthorized'},401)
   }
   if (!env.VISITS_DB || (pair && !token?.trim())) return json({error:'Visit service unavailable'},503)
   if (pair && request.headers.get('Origin') !== url.origin) return json({error:'Cross-site request'},403)

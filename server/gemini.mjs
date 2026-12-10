@@ -84,7 +84,7 @@ async function requestGemini(request, url, options) {
   }
 }
 
-export function createGeminiHandler(env, request = fetch) {
+export function createGeminiHandler(env, request = fetch, checkLimit) {
   return async (req, res, next) => {
     const path = req.url?.split('?')[0]
     if (!['/api/guide', '/api/scan', '/api/transcribe', '/api/visit-draft'].includes(path)) return next()
@@ -100,6 +100,17 @@ export function createGeminiHandler(env, request = fetch) {
     }
     const key = env.GEMINI_API_KEY?.trim()
     if (!key) return send(503, { error: 'Gemini is unavailable. Set GEMINI_API_KEY in .env and restart the app server.' })
+    if (checkLimit) {
+      try {
+        const retryAfter = await checkLimit()
+        if (retryAfter > 0) {
+          res.setHeader('Retry-After', String(retryAfter))
+          return send(429, {error:'Too many Gemini requests. Please try again in a minute.'})
+        }
+      } catch {
+        return send(503, {error:'Gemini is temporarily unavailable. Try again later or continue on this device.'})
+      }
+    }
     try {
       const chat = path === '/api/guide'
       const scan = path === '/api/scan'

@@ -58,7 +58,8 @@ function App() {
   const privacy = () => go('privacy')
   const title = view==='guide' ? avatarName+' guide' : navs.find(n => n[0] === view)?.[h ? 2 : 1] ?? ({ upload: 'Upload a report', manual: 'Manual entry', privacy: 'Privacy & storage', edit: 'Edit report' }[view] || view)
   return <div className="shell">
-    <aside className={'rail ' + (menu ? 'opened' : '')}>
+    <a className="skip-to-content" href="#main-content">{t('Skip to main content','Seedhe mukhya bhaag par jaayein')}</a>
+    <aside id="workspace-navigation" className={'rail ' + (menu ? 'opened' : '')}>
       <div className="brand">
         <span className="brandmark">
           <Activity />
@@ -77,7 +78,7 @@ function App() {
     </aside>
     <div className="workspace">
       <header className="top">
-        <button className="hamb" aria-label="Toggle navigation" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+        <button className="hamb" aria-label="Toggle navigation" aria-expanded={menu} aria-controls="workspace-navigation" onClick={() => setMenu(!menu)}>
           <Menu />
         </button>
         <div className="crumb">
@@ -96,7 +97,7 @@ function App() {
           </label>
         </div>
       </header>
-      <main>{demo && <div className="demobar">
+      <main id="main-content" tabIndex={-1}>{demo && <div className="demobar">
         <FlaskConical size={16} /> {t('Fictional sample workspace', 'Kalpanik sample workspace')} <button onClick={() => { setDemo(false); go('home') }}>{t('Exit sample', 'Sample se niklein')} ×</button>
       </div>}
         {view === 'home' ? <WorkspaceHome

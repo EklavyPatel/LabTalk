@@ -1,4 +1,4 @@
-import {n8nAuthFailure,n8nToken,n8nUnauthorized} from './n8n-auth.mjs'
+import {n8nAuthFailure,n8nToken} from './n8n-auth.mjs'
 import {loadEnv} from 'vite'
 import {visitService} from './telegram.mjs'
 import {renderPdf} from './pdf.mjs'
@@ -18,7 +18,7 @@ export function telegramHandler(token,service=visitService()){
     if(!pair){
       const authorization=req.headers.authorization
       const reason=n8nAuthFailure(authorization,token)
-      if(reason)return send(401,n8nUnauthorized(reason,authorization,token))
+      if(reason)return send(401,{error:'Unauthorized'})
     }
     if(req.headers['content-type']?.split(';')[0]!=='application/json')return send(415,{error:'JSON required'})
     if(pair&&req.headers['sec-fetch-site']==='cross-site')return send(403,{error:'Cross-site request'})
