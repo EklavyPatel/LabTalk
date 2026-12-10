@@ -14,7 +14,8 @@ for (const {heading,lines} of sections) {
   y += 8
 }
 context.showPage()
-surface.finish()
+// Older GJS releases finalize PDF surfaces when the process exits.
+if (typeof surface.finish === 'function') surface.finish()
 
 function draw(text, bold) {
   const layout = PangoCairo.create_layout(context)

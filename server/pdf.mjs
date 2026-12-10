@@ -6,7 +6,7 @@ export function renderPdf(sections) {
     // A Linux pipe lets Cairo stream directly to stdout, without a temporary file.
     const child=execFile('bash',['-o','pipefail','-c','gjs "$1" | cat','pdf',renderer],
       {timeout:15000,maxBuffer:8*1024*1024,encoding:'buffer'},(err,bytes)=>{
-        if(err || bytes.subarray(0,5).toString()!=='%PDF-')reject(new Error('PDF renderer unavailable'))
+        if(err || bytes.subarray(0,5).toString()!=='%PDF-')reject(new Error('PDF renderer unavailable',{cause:err ?? undefined}))
         else resolve(bytes)
       })
     child.stdin.on('error',()=>{})
