@@ -1,15 +1,27 @@
 import {execFile} from 'node:child_process'
+import {mkdtemp, readFile, rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {fileURLToPath} from 'node:url'
-const renderer=fileURLToPath(new URL('./render-pdf.js',import.meta.url))
-export function renderPdf(sections) {
-  return new Promise((resolve,reject)=>{
-    // A Linux pipe lets Cairo stream directly to stdout, without a temporary file.
-    const child=execFile('bash',['-o','pipefail','-c','gjs "$1" | cat','pdf',renderer],
-      {timeout:15000,maxBuffer:8*1024*1024,encoding:'buffer'},(err,bytes)=>{
-        if(err || bytes.subarray(0,5).toString()!=='%PDF-')reject(new Error('PDF renderer unavailable',{cause:err ?? undefined}))
-        else resolve(bytes)
+
+const renderer = fileURLToPath(new URL('./render-pdf.js', import.meta.url))
+
+export async function renderPdf(sections) {
+  const directory = await mkdtemp(join(tmpdir(), 'labtalk-pdf-'))
+  const output = join(directory, 'summary.pdf')
+  try {
+    await new Promise((resolve, reject) => {
+      const child = execFile('gjs', [renderer, output], {timeout: 15000}, error => {
+        if (error) reject(new Error('PDF renderer unavailable', {cause: error}))
+        else resolve()
       })
-    child.stdin.on('error',()=>{})
-    child.stdin.end(JSON.stringify(sections)+'\n')
-  })
+      child.stdin.on('error', () => {})
+      child.stdin.end(JSON.stringify(sections) + '\n')
+    })
+    const bytes = await readFile(output)
+    if (bytes.subarray(0, 5).toString() !== '%PDF-') throw new Error('PDF renderer unavailable')
+    return bytes
+  } finally {
+    await rm(directory, {recursive:true, force:true})
+  }
 }

@@ -10,6 +10,11 @@ import {renderPdf} from '../server/pdf.mjs'
 import {sampleCase,emptyCase} from '../app/model.ts'
 import {sharedRecords} from '../app/doctorSelection.ts'
 
+async function renderFictionalPdf(sections) {
+  try { return await renderPdf(sections) }
+  catch (error) { throw error.cause ?? error }
+}
+
 async function inspect(bytes, command) {
   const dir=mkdtempSync(join(tmpdir(),'saathi-fiction-'))
   try {
@@ -62,7 +67,7 @@ test('fictional Doctor View, corrected answers, opaque single send and bound ret
   assert.equal(s.service.pdf({...access,chatId:'other'}),null)
   assert.equal(s.service.pdf({...access,userId:'other'}),null)
   const doc=s.service.pdf(access)
-  const bytes=await renderPdf(doc)
+  const bytes=await renderFictionalPdf(doc)
   const txt=(await inspect(bytes,'pdftotext')).replace(/\s+/g,' ')
   for(const row of sharedRecords(sampleCase()).results)assert.ok(txt.includes(row),row)
   for(const phrase of ['Fictional demo','Medicine name unknown','2026-08-15','Does the earlier plan still apply?','Second opinion <&> डॉक्टर'])assert.ok(txt.includes(phrase),phrase)
@@ -105,7 +110,7 @@ test('pairing only shares reviewed selection, single use, paginated preview and 
   while(p.buttons.flat().some(b=>b.text==='Next page'))p=s.click('Next page')
   assert.match(p.text,/Hemoglobin/);assert.doesNotMatch(p.text,/White blood cells|Follow up after/)
   const res=s.click('Send my PDF')
-  const bytes=await renderPdf(s.service.pdf({...s.base,pdfId:res.pdfId}))
+  const bytes=await renderFictionalPdf(s.service.pdf({...s.base,pdfId:res.pdfId}))
   assert.match(await inspect(bytes,'pdfinfo'),/Pages:\s+[2-9]/)
 })
 test('pairing expiry, cancellation, guess limits and selected allergy state',()=>{

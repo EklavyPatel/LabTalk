@@ -4,7 +4,7 @@ const Cairo = imports.cairo
 const input = new Gio.DataInputStream({base_stream:new Gio.UnixInputStream({fd:0})})
 const [json] = input.read_line_utf8(null)
 const sections = JSON.parse(json)
-const surface = new Cairo.PDFSurface('/dev/stdout',595,842)
+const surface = new Cairo.PDFSurface(ARGV[0],595,842)
 const context = new Cairo.Context(surface)
 let y = 42
 for (const {heading,lines} of sections) {
