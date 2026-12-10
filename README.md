@@ -2,7 +2,7 @@
 
 LabTalk helps patients and caregivers turn a complete blood count (CBC) report into a brief for their next doctor visit. Check each value against the original, add symptoms or questions in English or Hinglish, and choose what goes into the PDF. I built LabTalk as a solo hackathon project.
 
-[Try the live app](https://labtalk.pages.dev/) · [Open the Telegram bot](https://t.me/Lab_Talk4ReportBot) · [Get the fictional CBC](public/fixtures/fictional-cbc.pdf)
+[Try the live app](https://labtalk.pages.dev/) · [Preview a Telegram visit](docs/telegram-walkthrough.md) · [Open the Telegram bot](https://t.me/Lab_Talk4ReportBot) · [Get the fictional CBC](public/fixtures/fictional-cbc.pdf)
 
 ## Try a visit in two minutes
 
@@ -23,6 +23,8 @@ If you have symptoms but no report, choose **Symptoms only** in the visit planne
 LabTalk explains printed results and helps you prepare questions. A qualified healthcare professional makes medical decisions. The guide directs possible emergencies to urgent local help. [MedlinePlus overview of the CBC](https://medlineplus.gov/lab-tests/complete-blood-count-cbc/)
 
 ## Try Telegram
+
+You can inspect a complete fictional visit right here on GitHub, including the English and Hinglish prompts, the patient’s answers, and the summary they review before requesting a PDF. The transcript and file come from the same local run of the bot handler. [Read the conversation](docs/telegram-walkthrough.md) · [Open its PDF](docs/telegram-fictional-visit.pdf)
 
 For a standalone demo, send `/visit` in the bot’s private chat and choose **Fictional demo**. Answer or skip the prompts, review the draft, then tap **Send my PDF**. [Start a private chat](https://t.me/Lab_Talk4ReportBot)
 
