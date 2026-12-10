@@ -1,4 +1,4 @@
-import { newId, type Row } from './model'
+import { newId, type Row } from './model.ts'
 
 export async function geminiRequest<T>(path:string, body:BodyInit, type:string, signal?:AbortSignal):Promise<T> {
   const response = await fetch(path, {method:'POST', body, headers:{'Content-Type':type}, signal})

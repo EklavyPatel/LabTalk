@@ -1,0 +1,36 @@
+name: LabTalk checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: Install PDF test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gjs gir1.2-pango-1.0 fonts-noto-core poppler-utils
+      - run: npm run lint
+      - run: npm run test:coverage
+      - run: npm run build
+      - name: Install matching Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify the production build in Chromium
+        env:
+          REPORT_SAATHI_URL: http://127.0.0.1:4173
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 --directory dist &
+          server_pid=$!
+          trap 'kill "$server_pid"' EXIT
+          curl --fail --silent --retry 8 --retry-connrefused "$REPORT_SAATHI_URL" > /dev/null
+          node tests/browser-walkthrough.mjs

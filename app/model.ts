@@ -44,17 +44,44 @@ const names: Record<string, string> = {
   platelets: 'plt', 'platelet count': 'plt', plt: 'plt', hematocrit: 'hct', haematocrit: 'hct', hct: 'hct',
   mcv: 'mcv', 'mean corpuscular volume': 'mcv'
 }
-export function comparisons(last: Report, current: Report) {
-  function key(r: Row) { const n = r.name.trim().toLowerCase(); return JSON.stringify([names[n] ?? n, r.unit.trim()]) }
-  const matches: { last: Row; current: Row; delta: number }[] = []
-  for (const row of current.rows) {
-    const candidate = last.rows.filter(x => key(x) === key(row))
-    if (candidate.length !== 1 || current.rows.filter(x => key(x) === key(row)).length !== 1) continue
-    const old = candidate[0], a = numeric(old.value), b = numeric(row.value)
-    if (!row.confirmed || !old.confirmed || !row.name.trim() || !row.unit.trim() || a === null || b === null) continue
-    matches.push({ last: old, current: row, delta: Number((b - a).toPrecision(12)) })
+function comparisonKey(row: Row) {
+  const name = row.name.trim().toLowerCase()
+  const canonical = Object.hasOwn(names, name) ? names[name] : name
+  return JSON.stringify([canonical, row.unit.trim()])
+}
+
+// A duplicate on either report makes the comparison ambiguous, even if only one row is confirmed.
+function uniqueRows(rows: Row[]) {
+  const index = new Map<string, Row | null>()
+  for (const row of rows) {
+    const key = comparisonKey(row)
+    index.set(key, index.has(key) ? null : row)
   }
-  return { matches, unmatchedLast: last.rows.filter(x => !matches.some(m => m.last === x)), unmatchedCurrent: current.rows.filter(x => !matches.some(m => m.current === x)) }
+  return index
+}
+
+export function comparisons(last: Report, current: Report) {
+  const previous = uniqueRows(last.rows)
+  const latest = uniqueRows(current.rows)
+  const matches: { last: Row; current: Row; delta: number }[] = []
+  const matchedPrevious = new Set<Row>()
+  const unmatchedCurrent: Row[] = []
+
+  for (const row of current.rows) {
+    const key = comparisonKey(row)
+    const old = previous.get(key)
+    if (old?.confirmed && row.confirmed && latest.get(key) && row.name.trim() && row.unit.trim()) {
+      const before = numeric(old.value)
+      const after = numeric(row.value)
+      if (before !== null && after !== null && Number.isFinite(after - before)) {
+        matches.push({ last: old, current: row, delta: Number((after - before).toPrecision(12)) })
+        matchedPrevious.add(old)
+        continue
+      }
+    }
+    unmatchedCurrent.push(row)
+  }
+  return { matches, unmatchedLast: last.rows.filter(row => !matchedPrevious.has(row)), unmatchedCurrent }
 }
 export function defaultReportPair(reports:Report[]) {
   const sorted=[...reports].sort((a,b)=>a.date.localeCompare(b.date))

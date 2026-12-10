@@ -1,4 +1,5 @@
 // Run against a running app with REPORT_SAATHI_URL=http://localhost:5173 node tests/browser-walkthrough.mjs
+import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
 import {chromium} from 'playwright'
 export async function walkthrough(page,url){
@@ -12,6 +13,10 @@ export async function walkthrough(page,url){
   await target.click()
  }
  await page.goto(url)
+ await page.keyboard.press('Tab')
+ assert.equal(await page.locator(':focus').textContent(),'Skip to main content')
+ await page.keyboard.press('Enter')
+ assert.equal(await page.locator(':focus').getAttribute('id'),'main-content')
  await click('Try a fictional sample')
  await page.locator('.test-explanations').getByText(/carries oxygen/).waitFor()
  await page.getByRole('complementary',{name:'Medical disclaimer'}).getByText(/Discuss abnormal or concerning results/).waitFor()
@@ -49,7 +54,15 @@ export async function walkthrough(page,url){
  await click('Exit sample ×')
  await page.setViewportSize({width:390,height:844})
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))
+ const toggle=button('Toggle navigation')
+ await toggle.focus()
+ await page.keyboard.press('Enter')
+ assert.equal(await page.locator(':focus').textContent(),'Overview')
+ await page.keyboard.press('Escape')
+ assert.equal(await toggle.getAttribute('aria-expanded'),'false')
+ assert.ok(await toggle.evaluate(el=>el===document.activeElement))
  await click('Upload a report',false)
+ assert.equal(await page.locator(':focus').getAttribute('id'),'main-content')
  await page.locator('input[type=file]').setInputFiles({name:'unsupported.txt',mimeType:'text/plain',buffer:Buffer.from('test')})
  await text('Unsupported file');await click('Add manual row')
  async function manual(){
@@ -77,6 +90,14 @@ export async function walkthrough(page,url){
  await click('Rename');await click('Reset')
  await page.getByRole('heading',{name:'Talk to Saathi'}).waitFor()
  await nav('Privacy & storage');await click('Delete all saved data');await page.reload();await text('Temporary session')
+ await nav('Overview')
+ await click('Upload a report',false)
+ await page.getByLabel('Choose a report').setInputFiles(fileURLToPath(new URL('../public/fixtures/fictional-cbc.pdf',import.meta.url)))
+ await text('0 confirmed · 4 unreviewed')
+ assert.deepEqual(await page.getByLabel('Result',{exact:true}).evaluateAll(inputs=>inputs.map(input=>input.value)),['11.8','6.4','225','83'])
+ await page.getByLabel('I verified all rows').check()
+ await click('Save report')
+ await text('Unable to compare · 1')
 }
 if(process.env.REPORT_SAATHI_URL){
  const browser=await chromium.launch(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})

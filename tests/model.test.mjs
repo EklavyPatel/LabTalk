@@ -69,3 +69,21 @@ test('a marked past report and its attributed suggestion persist and delete toge
   saveDevice(deleteReport(restored,archived.id),storage)
   assert.ok(loadDevice(storage).reports.every(report=>!report.pastSuggestion))
 })
+
+test('comparison preserves order and rejects ambiguous aliases on the current report',()=>{
+  const make=(name,value,confirmed=true)=>({...row,name,value,confirmed})
+  const earlier=[make('Hb','12'),make('Constructor','2'),make('MCV','90')]
+  const latest=[make('Mean corpuscular volume','89'),make('Hemoglobin','11'),make('Hgb','11',false),make('Constructor','4')]
+  const result=comparisons({rows:earlier},{rows:latest})
+  assert.deepEqual(result.matches.map(match=>match.delta),[-1,2])
+  assert.deepEqual(result.unmatchedCurrent,latest.slice(1,3))
+  assert.deepEqual(result.unmatchedLast,[earlier[0]])
+})
+
+test('a change too large to represent stays unmatched',()=>{
+  const digits='9'.repeat(308-1)+'0'
+  const previous={...row,value:'-'+digits}
+  const current={...row,value:digits}
+  const result=comparisons({rows:[previous]},{rows:[current]})
+  assert.deepEqual(result,{matches:[],unmatchedLast:[previous],unmatchedCurrent:[current]})
+})

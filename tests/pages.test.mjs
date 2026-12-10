@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs'
 import {DatabaseSync} from 'node:sqlite'
 import {onRequest} from '../functions/api/[[route]].js'
 import {n8nAuthFailure} from '../server/n8n-auth.mjs'
-import {documentHtml} from '../server/pages-pdf.mjs'
+import {documentHtml,pagesPdf} from '../server/pages-pdf.mjs'
 
 test('Pages routes persist a visit in SQLite and replay a concurrent duplicate',async t=>{
   const db = new DatabaseSync(':memory:')
@@ -133,4 +133,23 @@ test('Pages limits Gemini across routes and allows a new minute',async t=>{
   delete env.VISITS_DB
   assert.equal((await send()).status,503)
   assert.equal(upstream.mock.callCount(),22)
+})
+
+test('PDF export rejects an upstream error page and an unsuccessful PDF response',async()=>{
+  for(const [status,type] of [[200,'text/html'],[503,'application/pdf']]){
+    const env={BROWSER:{quickAction:async()=>new Response('Unavailable',{status,headers:{'Content-Type':type}})}}
+    await assert.rejects(pagesPdf([],env),/PDF rendering unavailable/)
+  }
+})
+
+test('PDF REST fallback requires credentials and returns printable bytes',async()=>{
+  await assert.rejects(pagesPdf([],{}),/PDF rendering unavailable/)
+  const env={CF_ACCOUNT_ID:'example',CF_BROWSER_RENDERING_TOKEN:'fictional'}
+  const bytes=await pagesPdf([{heading:'Visit',lines:['Example']}],env,async(url,options)=>{
+    assert.equal(new URL(url).pathname,'/client/v4/accounts/example/browser-rendering/pdf')
+    assert.equal(options.headers.Authorization,'Bearer fictional')
+    assert.match(JSON.parse(options.body).html,/<h2>Visit<\/h2>/)
+    return new Response('%PDF-1.7',{headers:{'Content-Type':'application/pdf'}})
+  })
+  assert.equal(new TextDecoder().decode(bytes),'%PDF-1.7')
 })

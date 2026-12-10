@@ -1,55 +1,53 @@
 # LabTalk
 
-**Understand a blood report. Prepare for the appointment. Bring a summary you’ve reviewed.**
+LabTalk helps patients and caregivers turn a complete blood count (CBC) report into a brief for their next doctor visit. Check each value against the original, add symptoms or questions in English or Hinglish, and choose what goes into the PDF. I built LabTalk as a solo hackathon project.
 
-LabTalk is a solo hackathon project for patients and caregivers. It turns routine CBC reports, symptoms, and questions into an editable visit brief in English or Hinglish. You can save the brief as a PDF on the web or receive it in a private Telegram chat.
+[Try the live app](https://labtalk.pages.dev/) · [Open the Telegram bot](https://t.me/Lab_Talk4ReportBot) · [Get the fictional CBC](public/fixtures/fictional-cbc.pdf)
 
-[Open the live app](https://labtalk.pages.dev/) · [Open the Telegram bot](https://t.me/Lab_Talk4ReportBot) · [Download a fictional CBC](public/fixtures/fictional-cbc.pdf)
+## Try a visit in two minutes
 
-![LabTalk homepage with the visit planner, Saathi guide, and Telegram tutorial](docs/labtalk-home.png)
+The web demo works with fictional records and without an API key.
 
-## Try it in two minutes
+1. Open **Try a fictional sample**. Select **Hemoglobin** to see the line it came from. Look at **MCV**. The lab supplied a value but omitted its reference range, so LabTalk shows **Unable to compare**.
+2. Open **Compare reports** to see hemoglobin change from **12.1 to 11.8 g/dL** across two dates. Each report keeps its own printed range.
+3. In **Saathi guide**, choose **Ask about earlier follow-up**. Edit the question or select **Confirm and save**. Open **Doctor View** to see it alongside the selected results, then choose **Print / Save as PDF**.
 
-1. **Review a report.** Open LabTalk and select **Try a fictional sample**. Select **Hemoglobin** to see the source. Find **MCV**, which has no printed range and stays **Unable to compare**. Open **Compare reports** to see the two dates and each lab range.
-2. **Prepare the visit.** In **Saathi guide**, select **Unknown-medicine allergy** and confirm the wording. Add a question about the earlier follow-up plan. Open **Doctor View** to check what will appear in the PDF.
-3. **Get a PDF in Telegram.** Open **@LAB_TALK4REPORTBOT**, send `/visit`, and select **Fictional demo**. Answer or skip the questions, review the draft, then tap **Send my PDF**.
+![LabTalk overview with report upload, the visit planner, and the Saathi guide](docs/labtalk-home.png)
 
-**Try the web-to-Telegram handoff.** Exit the fictional workspace, upload the [fictional CBC fixture](public/fixtures/fictional-cbc.pdf) under your personal workspace, and confirm the extracted rows. In Telegram, choose **Use my web records**. Enter the code under **Doctor View → Share records with Telegram** in the same browser profile, choose what to share, and confirm. Return to Telegram and tap **Continue**. The homepage has the bot link, QR code, and instructions.
+## Bring your own report
 
-## What it does
+Upload a PDF or photo, or enter a row manually. PDF.js reads text from PDFs. Tesseract reads scanned pages and images on the device. Review the extracted test name, result, unit, range, and flag before confirming. Across dates, LabTalk compares confirmed numeric values when the test and unit match unambiguously.
 
-| Feature | What to look for |
-| --- | --- |
-| **Input and review** | Upload a PDF or image, scan locally or opt in to Gemini, or enter values manually. Compare each editable row against its source page and line when available. Confirm rows individually or together. |
-| **Understand and compare** | See plain-language CBC explanations, lab-printed flags, and deterministic range comparisons. Compare equivalent tests with matching units across dates. Missing or ambiguous ranges stay unresolved. |
-| **Prepare for a visit** | Add conditions, allergies, dated notes, and questions. Keep patient recollections and clinician notes attributed. Use the symptom interview if you have no report. |
-| **Saathi guide** | Use guided text in English or Hinglish. Optional Gemini helps route questions and transcribe audio. The animated guide reads replies using a browser voice. |
-| **Doctor View and Telegram** | Edit the reason, select items, and preview the brief before printing or saving. Start a private Telegram visit with fictional, paired, or no records. Review before requesting the download. |
+If you have symptoms but no report, choose **Symptoms only** in the visit planner. You can add allergies, conditions, and questions to the brief. A remembered instruction keeps its patient attribution, so the doctor can distinguish it from a written clinician note.
 
-LabTalk explains the report’s printed information and helps patients prepare questions for a qualified healthcare professional. Medical decisions belong with the clinician. The guide directs possible emergencies to urgent local help. [MedlinePlus CBC glossary](https://medlineplus.gov/lab-tests/complete-blood-count-cbc/)
+LabTalk explains printed results and helps you prepare questions. A qualified healthcare professional makes medical decisions. The guide directs possible emergencies to urgent local help. [MedlinePlus overview of the CBC](https://medlineplus.gov/lab-tests/complete-blood-count-cbc/)
+
+## Try Telegram
+
+For a standalone demo, send `/visit` in the bot’s private chat and choose **Fictional demo**. Answer or skip the prompts, review the draft, then tap **Send my PDF**. [Start a private chat](https://t.me/Lab_Talk4ReportBot)
+
+<details>
+<summary>Share selected records from the web app</summary>
+
+1. Exit the fictional workspace. Choose **Enter results manually**, add a made-up result, confirm the row, and save. Importing the bundled PDF opens the separate fictional workspace, where pairing is hidden.
+2. In Telegram, send `/visit` and choose **Use my web records** to receive a pairing code.
+3. In the browser holding your records, open **Doctor View → Share records with Telegram**. Enter the code, choose the items, select **Preview selection**, and review them before confirming.
+4. Return to Telegram and tap **Continue**. Review the visit brief before requesting the PDF.
+
+</details>
 
 ## How it works
 
-```mermaid
-flowchart LR
-    A["PDF, photo, or manual entry"] --> B["Review against the original"]
-    B --> C["Doctor View"]
-    C --> D["Browser print or PDF"]
-    C --> E["Pair selected records"]
-    E --> F["Private Telegram visit via n8n"]
-    F --> G["Review and receive PDF"]
-```
+The web app uses React, TypeScript, and Vite. Local extraction, report comparison, and browser PDF export work without Gemini. With opt-in, Gemini can extract report fields, route guide questions, transcribe audio, and help organize visit notes.
 
-**Web** uses React, TypeScript, and Vite. PDF.js and Tesseract run in the browser for local extraction. An optional Gemini integration drafts extracted fields, supports the guide, and helps organize visit notes.
-
-**Telegram** uses n8n to relay private messages to Cloudflare Pages Functions. D1 keeps temporary visit state, and the Cloudflare Browser Run binding renders the requested PDF. The Telegram visit flow works without Gemini.
+For Telegram, n8n relays private messages to Cloudflare Pages Functions. D1 stores temporary visit state. Cloudflare Browser Run renders the reviewed brief as a PDF. The Telegram visit flow works independently of Gemini.
 
 ## Run locally
 
 Use Node.js **22.13+** and npm.
 
 ```sh
-npm install
+npm ci
 npm run dev
 ```
 
@@ -58,7 +56,7 @@ Open the URL Vite prints, normally `http://localhost:5173`. The fictional case, 
 <details>
 <summary><strong>Optional Gemini setup</strong></summary>
 
-Set `GEMINI_API_KEY` in the ignored `.env` file and restart Vite. Set `GEMINI_MODEL` to override the server’s default, `gemini-3.1-flash-lite`. Gemini 3.5 Flash-Lite has also been verified on the hosted app with guide and fictional-file scan requests.
+If you already have a `.env`, edit it. For a new setup, copy `.env.example` to `.env`. Set `GEMINI_API_KEY`, and restart Vite. Set `GEMINI_MODEL` to override the server’s default, `gemini-3.1-flash-lite`. Gemini 3.5 Flash-Lite has also been verified on the hosted app with guide and fictional-file scan requests.
 
 The hosted app allows 20 Gemini requests per minute per client IP across the four AI endpoints. The database stores a hash scoped to that minute. A later request clears expired counters.
 
@@ -80,11 +78,15 @@ For a local Telegram service on Linux, install `gjs gir1.2-pango-1.0 fonts-noto-
 
 </details>
 
-## Verification and limits
+## Verification
 
-- **Verified flows** include the browser walkthrough with local PDF extraction, scanned-PDF and PNG OCR, data deletion, and a one-page sample export. Live checks also covered Gemini guide and fictional-file extraction, plus Telegram PDF delivery and web record pairing. Hardware microphones and printers remain unverified.
-- **Extraction limits** include handwritten text, rotated scans, low contrast, multi-column layouts, unusual number formats, and spacing in units and ranges. Review every value against the source. For password-protected files, use an unlocked copy or manual entry.
-- **Data handling** defaults to a temporary browser session. Saving history on the device is opt-in. Only selected records are shared when pairing with Telegram. Pairing codes expire after 10 minutes, active visits after 30 minutes, and PDF fetch access after 5 minutes. Telegram update IDs and replay responses can remain for up to 24 hours. The Pages service removes expired entries on a later visit request, and D1 backup retention applies. Deleting local records leaves copies already delivered or exported with their recipients.
+| Check | Evidence |
+| --- | --- |
+| Report review and export | Chromium imports the four-row fictional CBC, checks the values and confirmation step, exercises keyboard navigation and device-history deletion, and verifies a one-page sample PDF. [Browser walkthrough](tests/browser-walkthrough.mjs) |
+| Comparison and upload handling | Tests cover duplicate test names, mismatched units, unreadable uploads, and mandatory review of Gemini-extracted rows. [Comparison tests](tests/model.test.mjs) · [Upload tests](tests/upload.test.mjs) |
+| Service boundaries | Tests cover Gemini rate limits, Telegram pairing origins, PDF access, and renderer failures. [Pages tests](tests/pages.test.mjs) · [Pairing tests](tests/pair-origin.test.mjs) · [Telegram tests](tests/telegram.test.mjs) |
+
+The latest local verification passed 41 Node tests, lint, type-checking, the production build, and the Chromium walkthrough. Earlier checks also exercised scanned-PDF and PNG OCR, hosted Gemini extraction, Telegram PDF delivery, and web record pairing. Hardware microphones and physical printers remain unverified.
 
 <details>
 <summary><strong>Run the checks</strong></summary>
@@ -98,7 +100,7 @@ npm test
 npm run build
 ```
 
-With the dev server running, use Playwright Chromium to run the browser walkthrough.
+The [GitHub Actions workflow](.github/workflows/checks.yml) runs lint, coverage, the build, and the browser walkthrough on pushes and pull requests. Run `npm run test:coverage` for line, branch, and function coverage of the application modules loaded by the Node tests. The Chromium walkthrough separately checks keyboard navigation, PDF import, row confirmation, and one-page export. Run it with the dev server running.
 
 ```sh
 npx playwright install chromium
@@ -108,5 +110,10 @@ REPORT_SAATHI_URL=http://localhost:5173 node tests/browser-walkthrough.mjs
 Set `CHROME_PATH` to use an existing Chromium binary. With the Telegram service running and its token in the shell environment, run `python3 tests/telegram-smoke.py`. Set `REPORT_SAATHI_URL` to target another deployment.
 
 </details>
+
+## Privacy and extraction limits
+
+- **Extraction limits** include handwritten text, rotated scans, low contrast, multi-column layouts, unusual number formats, and spacing in units and ranges. Review every value against the source. For password-protected files, use an unlocked copy or manual entry.
+- **Data handling** defaults to a temporary browser session. Saving history on the device is opt-in. Only selected records are shared when pairing with Telegram. Pairing codes expire after 10 minutes, active visits after 30 minutes, and PDF fetch access after 5 minutes. Telegram update IDs and replay responses can remain for up to 24 hours. The Pages service removes expired entries on a later visit request, and D1 backup retention applies. Deleting local records leaves copies already delivered or exported with their recipients.
 
 The bundled avatar is based on Microsoft Rocketbox. [Avatar attribution](public/avatar/LICENSE.txt)

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Activity, ChevronRight, Columns2, FileText, FlaskConical, FolderOpen, Globe2, Home, Menu, MessageCircle, NotebookPen, PanelLeft, PenLine, Plus, ShieldCheck, Stethoscope, Trash2, Upload, X } from 'lucide-react'
 import Review, { Original, forgetPreview, clearPreviews } from './Review'
@@ -24,6 +24,23 @@ function App() {
   const [visitMode,setVisitMode]=useState<'reports'|'symptoms'>()
   const [lang, setLanguage] = useState('English')
   const [menu, setMenu] = useState(false)
+  const navigation = useRef<HTMLElement>(null)
+  const menuButton = useRef<HTMLButtonElement>(null)
+  const mainContent = useRef<HTMLElement>(null)
+  useEffect(() => {
+    if (!menu) return
+    const target = navigation.current?.querySelector<HTMLButtonElement>('[aria-current="page"]')
+      ?? navigation.current?.querySelector<HTMLButtonElement>('nav button')
+    target?.focus()
+    function closeOnEscape(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setMenu(false)
+        menuButton.current?.focus()
+      }
+    }
+    document.addEventListener('keydown', closeOnEscape)
+    return () => document.removeEventListener('keydown', closeOnEscape)
+  }, [menu])
   const [selected, setSelected] = useState('')
   const [source, setSource] = useState<{ report: Report, row: Row } | null>(null)
   const [notice, setNotice] = useState('')
@@ -33,7 +50,7 @@ function App() {
   const data = demo ? fiction : real, update = demo ? setFiction : setPersonal, h = lang === 'Hinglish', t = (a: string, b: string) => h ? b : a
   useEffect(() => { document.documentElement.lang = h ? 'hi-Latn' : 'en' }, [h])
   useEffect(() => { if (persist) { try { saveDevice(real, localStorage) } catch { setPersist(false); setNotice('Device storage unavailable. Work remains in this session.') } } }, [real, persist])
-  const go = (next: string) => { setVisitMode(undefined); setView(next); setMenu(false); setSource(null); setNotice(''); window.scrollTo(0, 0) }
+  const go = (next: string) => { setVisitMode(undefined); setView(next); setMenu(false); setSource(null); setNotice(''); mainContent.current?.focus({preventScroll:true}); window.scrollTo(0, 0) }
   const sample = () => { setDemo(true); setSelected(fiction.reports.at(-1)?.id ?? ''); go('reports') }
   const input = (mode: string) => { setDemo(false); go(mode) }
   const statusLabel = (s: string) => h ? ({ 'Within printed range': 'Printed range ke andar', 'Below printed range': 'Printed range se neeche', 'Above printed range': 'Printed range se upar', 'Unable to compare': 'Compare nahi kar sakte', 'Unreviewed': 'Review baaki' }[s] ?? s) : s
@@ -59,14 +76,14 @@ function App() {
   const title = view==='guide' ? avatarName+' guide' : navs.find(n => n[0] === view)?.[h ? 2 : 1] ?? ({ upload: 'Upload a report', manual: 'Manual entry', privacy: 'Privacy & storage', edit: 'Edit report' }[view] || view)
   return <div className="shell">
     <a className="skip-to-content" href="#main-content">{t('Skip to main content','Seedhe mukhya bhaag par jaayein')}</a>
-    <aside id="workspace-navigation" className={'rail ' + (menu ? 'opened' : '')}>
+    <aside ref={navigation} id="workspace-navigation" className={'rail ' + (menu ? 'opened' : '')}>
       <div className="brand">
         <span className="brandmark">
           <Activity />
         </span><b>LabTalk</b>
       </div>
       <small className="railLabel">WORKSPACE</small>
-      <nav>{navs.map(([id, a, b, I]) =>
+      <nav aria-label={t('Workspace navigation','Workspace ke panne')}>{navs.map(([id, a, b, I]) =>
         <button key={id} aria-current={view === id ? 'page' : undefined} className={view === id ? 'current' : ''} onClick={() => go(id)}>
           <I size={19} />{id==='guide'?avatarName+' guide':t(a, b)}</button>)}</nav>
       <div className="railFoot">
@@ -78,7 +95,7 @@ function App() {
     </aside>
     <div className="workspace">
       <header className="top">
-        <button className="hamb" aria-label="Toggle navigation" aria-expanded={menu} aria-controls="workspace-navigation" onClick={() => setMenu(!menu)}>
+        <button ref={menuButton} className="hamb" aria-label={t('Toggle navigation','Navigation kholein ya band karein')} aria-expanded={menu} aria-controls="workspace-navigation" onClick={() => setMenu(!menu)}>
           <Menu />
         </button>
         <div className="crumb">
@@ -97,7 +114,7 @@ function App() {
           </label>
         </div>
       </header>
-      <main id="main-content" tabIndex={-1}>{demo && <div className="demobar">
+      <main ref={mainContent} aria-label={title} id="main-content" tabIndex={-1}>{demo && <div className="demobar">
         <FlaskConical size={16} /> {t('Fictional sample workspace', 'Kalpanik sample workspace')} <button onClick={() => { setDemo(false); go('home') }}>{t('Exit sample', 'Sample se niklein')} ×</button>
       </div>}
         {view === 'home' ? <WorkspaceHome

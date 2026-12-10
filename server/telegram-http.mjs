@@ -21,7 +21,12 @@ export function telegramHandler(token,service=visitService()){
       if(reason)return send(401,{error:'Unauthorized'})
     }
     if(req.headers['content-type']?.split(';')[0]!=='application/json')return send(415,{error:'JSON required'})
-    if(pair&&req.headers['sec-fetch-site']==='cross-site')return send(403,{error:'Cross-site request'})
+    if(pair){
+      const {origin,host} = req.headers
+      const site = req.headers['sec-fetch-site']
+      const sameHost = host && (origin === 'https://'+host || origin === 'http://'+host)
+      if(!sameHost || (site && site !== 'same-origin'))return send(403,{error:'Cross-site request'})
+    }
     let body
     try{
       const chunks=[]
