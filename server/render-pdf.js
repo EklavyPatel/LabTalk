@@ -25,13 +25,21 @@ function draw(text, bold) {
   font.set_absolute_size((bold?14:11)*Pango.SCALE)
   layout.set_font_description(font)
   layout.set_text(text,-1)
-  for (const line of layout.get_lines_readonly()) {
-    const [,box] = line.get_pixel_extents()
-    const height = Math.max(15,box.height+3)
-    if (y+height>800) {context.showPage(); y=42}
-    context.moveTo(42,y-box.y)
-    PangoCairo.show_layout_line(context,line)
-    y+=height
-  }
+  // LayoutLine introspection is broken in some GJS/Pango combinations.
+  // Render the full layout through a clip for each wrapped line so it can paginate.
+  const iterator = layout.get_iter()
+  do {
+    const [top, bottom] = iterator.get_line_yrange().map(value => value / Pango.SCALE)
+    const lineHeight = bottom - top
+    const height = Math.max(15, lineHeight + 3)
+    if (y + height > 800) { context.showPage(); y = 42 }
+    context.save()
+    context.rectangle(42, y, 508, lineHeight)
+    context.clip()
+    context.moveTo(42, y - top)
+    PangoCairo.show_layout(context, layout)
+    context.restore()
+    y += height
+  } while (iterator.next_line())
   y+=3
 }
