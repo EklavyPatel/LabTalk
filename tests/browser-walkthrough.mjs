@@ -38,6 +38,16 @@ export async function walkthrough(page,url){
  await click('Confirm and save')
  await click('Ask about earlier follow-up');await click('Confirm and save')
  await nav('Doctor View');await text('Patient reports a medicine allergy. Medicine name unknown.');await text('Does the earlier follow-up plan still apply?')
+ await page.route('**/api/visit-draft',route=>route.fulfill({
+  status:503,json:{error:'Gemini is temporarily unavailable.'}
+ }))
+ await click('From lab reports and history')
+ await click('Draft with Gemini')
+ await page.getByRole('heading',{name:'Review your draft'}).waitFor()
+ await page.getByRole('status').filter({hasText:'An on-device draft is ready for your review.'}).waitFor()
+ assert.ok(await page.getByRole('button',{name:'Add to Doctor View'}).isEnabled())
+ await click('Discard draft')
+ await page.unroute('**/api/visit-draft')
  await page.evaluate(()=>{window.print=()=>window.__printed=true})
  await click('Print / Save as PDF');assert.ok(await page.evaluate(()=>window.__printed))
  await page.emulateMedia({media:'print'})

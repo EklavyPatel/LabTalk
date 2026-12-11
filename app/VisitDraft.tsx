@@ -69,27 +69,39 @@ export default function VisitDraft({data,onChange,lang,initialMode}:Props){
     })
   }
 
+  function createLocalReportDraft(){
+    createReportDraft({
+      results:sources.results.map(result=>result.id),
+      notes:sources.notes.map(note=>note.id),
+      question:selectedReports.length===2?'changes':'results'
+    },false)
+  }
+
   async function generateReports(useGemini:boolean){
     if(blocked||busy)return
     setDraft(null)
     setNotice('')
     if(!useGemini){
-      createReportDraft({
-        results:sources.results.map(result=>result.id),notes:sources.notes.map(note=>note.id),
-        question:selectedReports.length===2?'changes':'results'
-      },false)
+      createLocalReportDraft()
       return
     }
+
     const request=new AbortController()
     controller.current=request
     setBusy(true)
     try{
       const payload={mode:'reports',...sources}
-      const plan=await geminiRequest<VisitPlan>('/api/visit-draft',JSON.stringify(payload),'application/json',request.signal)
-      if(request.signal.aborted)return
+      const signal=AbortSignal.any([request.signal,AbortSignal.timeout(10000)])
+      const plan=await geminiRequest<VisitPlan>('/api/visit-draft',JSON.stringify(payload),'application/json',signal)
+      signal.throwIfAborted()
       createReportDraft(plan,true)
-    }catch(error){
-      if(!request.signal.aborted)setNotice(error instanceof Error?error.message:'Gemini is unavailable.')
+    }catch{
+      if(request.signal.aborted)return
+      createLocalReportDraft()
+      setNotice(t(
+        'Gemini could not prepare a draft. An on-device draft is ready for your review.',
+        'Gemini draft nahi bana saka. Aapke device par bana draft review ke liye taiyaar hai.'
+      ))
     }finally{
       if(!request.signal.aborted)setBusy(false)
     }
